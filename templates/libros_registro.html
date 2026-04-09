@@ -1,0 +1,220 @@
+{% extends "base.html" %}
+{% block title %}Libros Registro{% endblock %}
+{% block page_title %}Libros Registro{% endblock %}
+{% block topbar_actions %}
+  <a href="{{ url_for('libros_excel', year=selected_year) }}" class="btn btn-success btn-sm">⬇ Excel AEAT (todos los libros)</a>
+{% endblock %}
+
+{% block content %}
+<div class="alert alert-info" style="margin-bottom:1rem;font-size:0.85rem">
+  📋 Como autónomo en estimación directa simplificada estás obligado a llevar estos tres libros registro (<a href="https://sede.agenciatributaria.gob.es/Sede/irpf/empresarios-individuales-profesionales/obligaciones-contables-registrales/actividades-profesionales-estimacion-directa.html" target="_blank" rel="noopener">Art. 68 RIRPF</a>).
+  Descarga el Excel si necesitas entregarlos o revisarlos con tu gestor. Consérvalo <strong>mínimo 4 años</strong>.
+</div>
+
+<!-- Selector de libro y año -->
+<div class="filter-row">
+  <label style="font-weight:600;font-size:0.85rem">Año:</label>
+  {% for y in years %}
+  <a href="?year={{ y }}&libro={{ libro }}" class="btn btn-sm {% if y|int == selected_year %}btn-secondary{% else %}btn-ghost{% endif %}">{{ y }}</a>
+  {% endfor %}
+  {% if not years %}
+  <a href="?year={{ selected_year }}&libro={{ libro }}" class="btn btn-sm btn-secondary">{{ selected_year }}</a>
+  {% endif %}
+</div>
+
+<div class="filter-row" style="margin-top:0">
+  <label style="font-weight:600;font-size:0.85rem">Libro:</label>
+  <a href="?year={{ selected_year }}&libro=ingresos" class="btn btn-sm {% if libro=='ingresos' %}btn-secondary{% else %}btn-ghost{% endif %}">
+    📤 Ventas e Ingresos
+  </a>
+  <a href="?year={{ selected_year }}&libro=gastos" class="btn btn-sm {% if libro=='gastos' %}btn-secondary{% else %}btn-ghost{% endif %}">
+    📥 Compras y Gastos
+  </a>
+  <a href="?year={{ selected_year }}&libro=inversion" class="btn btn-sm {% if libro=='inversion' %}btn-secondary{% else %}btn-ghost{% endif %}">
+    🏗️ Bienes de Inversión
+  </a>
+  <div style="margin-left:auto">
+    <a href="{{ url_for('libros_csv', year=selected_year, libro=libro) }}" class="btn btn-ghost btn-sm">⬇ CSV este libro</a>
+  </div>
+</div>
+
+{% if libro == 'ingresos' %}
+<!-- ── VENTAS E INGRESOS ── -->
+<div class="table-card">
+  <div class="table-card-header">
+    <h3>📤 Libro registro de ventas e ingresos / facturas expedidas · {{ selected_year }}</h3>
+    <span style="font-size:0.8rem;color:var(--gray-500)">
+      {% if data %}
+      Facturas: <strong>{{ data|length }}</strong> ·
+      Base total: <strong>{{ "%.2f"|format(data|sum(attribute='base_imponible')) }} €</strong> ·
+      IVA: <strong>{{ "%.2f"|format(data|sum(attribute='cuota_iva')) }} €</strong>
+      {% endif %}
+    </span>
+  </div>
+  {% if data %}
+  <div style="overflow-x:auto">
+  <table>
+    <thead>
+      <tr>
+        <th>Ejer.</th><th>T</th><th>Fecha</th><th>Tipo</th><th>Serie</th><th>Número</th>
+        <th>NIF Cliente</th><th>Cliente</th><th>Concepto</th><th>Clave op.</th>
+        <th class="text-right">Base Imp.</th><th>IVA %</th><th class="text-right">Cuota IVA</th>
+        <th>IRPF %</th><th class="text-right">Cuota IRPF</th><th class="text-right">Total</th><th>Estado</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for f in data %}
+    <tr>
+      <td class="mono">{{ selected_year }}</td>
+      <td class="mono">{{ f.trimestre }}</td>
+      <td>{{ f.fecha }}</td>
+      <td class="mono">{% if f.serie=='R' %}R{% elif f.tipo_operacion!='nacional' %}S{% else %}F{% endif %}</td>
+      <td class="mono">{{ f.serie }}</td>
+      <td class="mono"><a href="{{ url_for('factura_editar', fid=f.id) }}">{{ f.numero }}</a></td>
+      <td class="mono" style="font-size:0.78rem">{{ f.cliente_nif or '—' }}</td>
+      <td>{{ f.cliente_nombre or '—' }}</td>
+      <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ f.concepto }}">{{ f.concepto[:40] }}{% if f.concepto|length > 40 %}…{% endif %}</td>
+      <td>
+        {% if f.clasificacion_fiscal == 'servicio_ue_b2b' %}<span class="badge badge-blue">E6</span>
+        {% elif f.clasificacion_fiscal == 'entrega_intracom' %}<span class="badge badge-blue">E5</span>
+        {% elif f.clasificacion_fiscal == 'exportacion_bienes' %}<span class="badge badge-gray">E1</span>
+        {% elif f.clasificacion_fiscal == 'servicio_fuera_tai' %}<span class="badge badge-gray">E6</span>
+        {% elif f.clasificacion_fiscal == 'sujeta_no_exenta' %}<span class="badge badge-green">S1</span>
+        {% else %}<span class="badge badge-yellow">REV</span>{% endif %}
+      </td>
+      <td class="amount">{{ "%.2f"|format(f.base_imponible) }} €</td>
+      <td class="mono" style="font-size:0.8rem">{{ f.iva_resumen }}</td>
+      <td class="amount">{{ "%.2f"|format(f.cuota_iva) }} €</td>
+      <td class="mono" style="font-size:0.8rem">{{ f.irpf_resumen }}</td>
+      <td class="amount">{% if f.cuota_irpf > 0 %}−{{ "%.2f"|format(f.cuota_irpf) }} €{% else %}—{% endif %}</td>
+      <td class="amount"><strong>{{ "%.2f"|format(f.total) }} €</strong></td>
+      <td>{% if f.estado=='cobrada' %}<span class="badge badge-green">Cobrada</span>
+          {% elif f.estado=='anulada' %}<span class="badge badge-red">Anulada</span>
+          {% else %}<span class="badge badge-yellow">Emitida</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    <!-- Fila totales -->
+    <tr style="background:var(--gray-200);font-weight:700;font-family:var(--mono)">
+      <td colspan="10" style="text-align:right;padding:0.75rem 1rem">TOTAL</td>
+      <td class="amount">{{ "%.2f"|format(data|sum(attribute='base_imponible')) }} €</td>
+      <td></td>
+      <td class="amount">{{ "%.2f"|format(data|sum(attribute='cuota_iva')) }} €</td>
+      <td></td>
+      <td class="amount">{{ "%.2f"|format(data|sum(attribute='cuota_irpf')) }} €</td>
+      <td class="amount">{{ "%.2f"|format(data|sum(attribute='total')) }} €</td>
+      <td></td>
+    </tr>
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty-state" style="padding:2rem">Sin facturas emitidas en {{ selected_year }}</div>
+  {% endif %}
+</div>
+
+{% elif libro == 'gastos' %}
+<!-- ── COMPRAS Y GASTOS ── -->
+<div class="table-card">
+  <div class="table-card-header">
+    <h3>📥 Libro registro de compras y gastos / facturas recibidas · {{ selected_year }}</h3>
+    <span style="font-size:0.8rem;color:var(--gray-500)">
+      {% if data %}
+      Gastos: <strong>{{ data|length }}</strong> ·
+      Base total: <strong>{{ "%.2f"|format(data|sum(attribute='base_imponible')) }} €</strong> ·
+      IVA deducible: <strong>{{ "%.2f"|format(data|sum(attribute='cuota_iva_deducible')) }} €</strong>
+      {% endif %}
+    </span>
+  </div>
+  {% if data %}
+  <div style="overflow-x:auto">
+  <table>
+    <thead>
+      <tr>
+        <th>Ejer.</th><th>T</th><th>Nº Rec.</th><th>Fecha</th><th>Nº Fra. Prov.</th>
+        <th>NIF Prov.</th><th>Proveedor</th><th>Concepto</th><th>Categoría</th>
+        <th class="text-right">Base Imp.</th><th>IVA %</th>
+        <th class="text-right">Cuota IVA</th><th class="text-right">IVA Deducible</th>
+        <th class="text-right">Total</th><th>Deducible IRPF</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for g in data %}
+    <tr>
+      <td class="mono">{{ selected_year }}</td>
+      <td class="mono">{{ ((g.fecha[5:7]|int - 1) // 3 + 1) }}</td>
+      <td class="mono" style="font-size:0.75rem;color:var(--blue)"><strong>{{ g.numero_recepcion or '—' }}</strong></td>
+      <td>{{ g.fecha }}</td>
+      <td class="mono" style="font-size:0.78rem">{{ g.numero_factura or '—' }}</td>
+      <td class="mono" style="font-size:0.78rem">{{ g.nif_proveedor or '—' }}</td>
+      <td>{{ g.proveedor }}</td>
+      <td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ g.concepto }}">{{ g.concepto[:35] }}{% if g.concepto|length > 35 %}…{% endif %}</td>
+      <td><span class="badge badge-gray" style="font-size:0.65rem">{{ g.categoria }}</span></td>
+      <td class="amount">{{ "%.2f"|format(g.base_imponible) }} €</td>
+      <td class="mono" style="font-size:0.8rem">{% if g.tipo_iva > 0 %}{{ g.tipo_iva|int }}%{% else %}—{% endif %}</td>
+      <td class="amount">{{ "%.2f"|format(g.cuota_iva) }} €</td>
+      <td class="amount" style="color:var(--blue)"><strong>{{ "%.2f"|format(g.cuota_iva_deducible) }} €</strong></td>
+      <td class="amount"><strong>{{ "%.2f"|format(g.total) }} €</strong></td>
+      <td class="mono" style="font-size:0.8rem">{{ g.deducible_irpf_pct|int }}%</td>
+    </tr>
+    {% endfor %}
+    <tr style="background:var(--gray-200);font-weight:700;font-family:var(--mono)">
+      <td colspan="9" style="text-align:right;padding:0.75rem 1rem">TOTAL</td>
+      <td class="amount">{{ "%.2f"|format(data|sum(attribute='base_imponible')) }} €</td>
+      <td></td>
+      <td class="amount">{{ "%.2f"|format(data|sum(attribute='cuota_iva')) }} €</td>
+      <td class="amount">{{ "%.2f"|format(data|sum(attribute='cuota_iva_deducible')) }} €</td>
+      <td class="amount">{{ "%.2f"|format(data|sum(attribute='total')) }} €</td>
+      <td></td>
+    </tr>
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty-state" style="padding:2rem">Sin gastos registrados en {{ selected_year }}</div>
+  {% endif %}
+</div>
+
+{% elif libro == 'inversion' %}
+<!-- ── BIENES DE INVERSIÓN ── -->
+<div class="alert alert-info" style="margin-bottom:1rem;font-size:0.85rem">
+  🏗️ Los bienes de inversión son equipos, maquinaria o mobiliario con vida útil superior a un año que no se deducen de golpe, sino poco a poco cada año (amortización).
+  Regístralos en <a href="{{ url_for('amortizaciones') }}">Amortizaciones</a> para que la app los incluya en el cálculo del Mod. 130.
+</div>
+<div class="table-card">
+  <div class="table-card-header">
+    <h3>🏗️ Libro registro de bienes de inversión · {{ selected_year }}</h3>
+  </div>
+  {% if data %}
+  <table>
+    <thead>
+      <tr>
+        <th>Fecha Adq.</th><th>Nº Fra.</th><th>NIF Prov.</th><th>Descripción</th>
+        <th class="text-right">Base Imp.</th><th class="text-right">Cuota IVA</th>
+        <th class="text-right">IVA Deducible</th><th>Año Inicio</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for b in data %}
+    <tr>
+      <td>{{ b.fecha }}</td>
+      <td class="mono">{{ b.numero_factura or '—' }}</td>
+      <td class="mono" style="font-size:0.78rem">{{ b.nif_proveedor or '—' }}</td>
+      <td>{{ b.concepto }}</td>
+      <td class="amount">{{ "%.2f"|format(b.base_imponible) }} €</td>
+      <td class="amount">{{ "%.2f"|format(b.cuota_iva) }} €</td>
+      <td class="amount" style="color:var(--blue)">{{ "%.2f"|format(b.cuota_iva_deducible) }} €</td>
+      <td class="mono">{{ b.fecha[:4] }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state" style="padding:2rem">
+    Sin bienes de inversión registrados en {{ selected_year }}.<br>
+    <small style="color:var(--gray-500)">Marca la casilla "Es bien de inversión" al registrar gastos con base ≥ 3.005,06 €</small>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+{% endblock %}

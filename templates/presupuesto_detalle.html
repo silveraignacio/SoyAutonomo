@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}Presupuesto {{ p.numero }}{% endblock %}
+{% block page_title %}Presupuesto {{ p.numero }}{% endblock %}
+{% block topbar_actions %}
+  {% set estado_info = estados.get(p.estado, ('—','badge-gray')) %}
+  <span class="badge {{ estado_info[1] }}" style="font-size:0.85rem;padding:0.35rem 0.7rem">{{ estado_info[0] }}</span>
+  <a href="{{ url_for('presupuesto_pdf', pid=p.id) }}" class="btn btn-success btn-sm">⬇ PDF</a>
+  {% if p.estado != 'facturado' %}
+  <a href="{{ url_for('presupuesto_editar', pid=p.id) }}" class="btn btn-ghost btn-sm">✏️ Editar</a>
+  {% endif %}
+  <a href="{{ url_for('presupuestos') }}" class="btn btn-ghost btn-sm">← Volver</a>
+{% endblock %}
+
+{% block content %}
+
+<!-- Acciones de estado -->
+{% if p.estado != 'facturado' %}
+<div class="table-card" style="margin-bottom:1rem">
+  <div style="padding:0.85rem 1.25rem;display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap">
+    <span style="font-size:0.85rem;font-weight:600;color:var(--gray-600)">Cambiar estado:</span>
+    {% for key, (label, badge) in estados.items() %}
+    {% if key != p.estado and key != 'facturado' %}
+    <form method="post" action="{{ url_for('presupuesto_estado', pid=p.id) }}" style="display:inline">
+      <input type="hidden" name="estado" value="{{ key }}">
+      <button type="submit" class="btn btn-ghost btn-sm">→ {{ label }}</button>
+    </form>
+    {% endif %}
+    {% endfor %}
+
+    {% if p.estado == 'aceptado' %}
+    <div style="margin-left:auto">
+      <form method="post" action="{{ url_for('presupuesto_convertir', pid=p.id) }}"
+            onsubmit="return confirm('¿Convertir este presupuesto en factura? Se creará una nueva factura con todos los datos.')">
+        <button type="submit" class="btn btn-primary btn-sm">🧾 Convertir en factura</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% else %}
+<div class="alert alert-info" style="margin-bottom:1rem">
+  ✅ Este presupuesto fue convertido en factura.
+  {% if p.factura_id %}
+  <a href="{{ url_for('factura_editar', fid=p.factura_id) }}">Ver factura →</a>
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- Datos del presupuesto -->
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1rem">
+  <div class="table-card">
+    <div class="table-card-header"><h3>📋 Datos del presupuesto</h3></div>
+    <div style="padding:0.85rem 1.25rem">
+      <table style="width:100%;border:none">
+        <tr><td style="padding:0.3rem 0.5rem 0.3rem 0;color:var(--gray-500);font-size:0.85rem;width:130px">Número</td><td class="mono"><strong>{{ p.numero }}</strong></td></tr>
+        <tr><td style="padding:0.3rem 0.5rem 0.3rem 0;color:var(--gray-500);font-size:0.85rem">Fecha</td><td>{{ p.fecha }}</td></tr>
+        <tr><td style="padding:0.3rem 0.5rem 0.3rem 0;color:var(--gray-500);font-size:0.85rem">Válido hasta</td>
+          <td>{% if p.fecha_validez %}
+            <span {% if p.fecha_validez < today.isoformat() and p.estado not in ('aceptado','facturado') %}style="color:var(--accent);font-weight:600"{% endif %}>
+              {{ p.fecha_validez }}{% if p.fecha_validez < today.isoformat() and p.estado not in ('aceptado','facturado') %} ⚠️ Caducado{% endif %}
+            </span>
+          {% else %}—{% endif %}</td></tr>
+        <tr><td style="padding:0.3rem 0.5rem 0.3rem 0;color:var(--gray-500);font-size:0.85rem">Tipo operación</td><td class="mono" style="font-size:0.85rem">{{ p.tipo_operacion }}</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="table-card">
+    <div class="table-card-header"><h3>👤 Cliente</h3></div>
+    <div style="padding:0.85rem 1.25rem">
+      {% if p.cliente_nombre %}
+      <strong>{{ p.cliente_nombre }}</strong>
+      {% if p.cliente_nif %}<br><span class="mono" style="font-size:0.85rem;color:var(--gray-500)">{{ p.cliente_nif }}</span>{% endif %}
+      {% if p.c_dir %}<br><span style="font-size:0.85rem;color:var(--gray-500)">{{ p.c_dir }}</span>{% endif %}
+      {% if p.c_ciudad %}<br><span style="font-size:0.85rem;color:var(--gray-500)">{{ p.c_cp }} {{ p.c_ciudad }}</span>{% endif %}
+      {% else %}
+      <span style="color:var(--gray-400)">Sin cliente asignado</span>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Líneas -->
+<div class="table-card" style="margin-bottom:1rem">
+  <div class="table-card-header"><h3>📝 Líneas del presupuesto</h3></div>
+  <div style="overflow-x:auto">
+  <table>
+    <thead>
+      <tr>
+        <th>Descripción</th>
+        <th class="text-right">Cantidad</th>
+        <th class="text-right">Precio/u.</th>
+        <th class="text-right">Base</th>
+        <th class="text-right">IVA</th>
+        <th class="text-right">Total línea</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for l in lineas %}
+    <tr>
+      <td>{{ l.descripcion }}</td>
+      <td class="amount">{{ "%.2f"|format(l.cantidad) }}</td>
+      <td class="amount">{{ "%.2f"|format(l.precio_unitario) }} €</td>
+      <td class="amount">{{ "%.2f"|format(l.base_imponible) }} €</td>
+      <td class="amount" style="font-size:0.85rem">{{ l.cuota_iva|round(2) }} €</td>
+      <td class="amount"><strong>{{ "%.2f"|format(l.total) }} €</strong></td>
+    </tr>
+    {% endfor %}
+    <tr style="background:var(--gray-200);font-weight:700;font-family:var(--mono)">
+      <td colspan="3" style="text-align:right;padding:0.75rem 1rem">TOTAL</td>
+      <td class="amount">{{ "%.2f"|format(p.base_imponible) }} €</td>
+      <td class="amount">{{ "%.2f"|format(p.cuota_iva) }} €</td>
+      <td class="amount" style="color:var(--blue);font-size:1.05rem">{{ "%.2f"|format(p.total) }} €</td>
+    </tr>
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<!-- Condiciones y notas -->
+{% if p.condiciones or p.notas %}
+<div class="table-card">
+  <div class="table-card-header"><h3>📄 Condiciones y notas</h3></div>
+  <div style="padding:0.85rem 1.25rem">
+    {% if p.condiciones %}
+    <div style="margin-bottom:0.75rem">
+      <strong style="font-size:0.85rem">Condiciones:</strong>
+      <p style="margin:0.25rem 0 0;font-size:0.85rem;white-space:pre-wrap;color:var(--gray-700)">{{ p.condiciones }}</p>
+    </div>
+    {% endif %}
+    {% if p.notas %}
+    <div>
+      <strong style="font-size:0.85rem">Notas:</strong>
+      <p style="margin:0.25rem 0 0;font-size:0.85rem;white-space:pre-wrap;color:var(--gray-700)">{{ p.notas }}</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}

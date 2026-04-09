@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Presupuestos{% endblock %}
+{% block page_title %}Presupuestos{% endblock %}
+{% block topbar_actions %}
+  <a href="{{ url_for('presupuesto_nuevo') }}" class="btn btn-primary btn-sm">+ Nuevo presupuesto</a>
+{% endblock %}
+
+{% block content %}
+<div class="filter-row">
+  <label style="font-weight:600;font-size:0.85rem">Año:</label>
+  {% for y in years %}
+  <a href="?year={{ y }}&estado={{ estado_filter }}" class="btn btn-sm {% if y|int == year %}btn-secondary{% else %}btn-ghost{% endif %}">{{ y }}</a>
+  {% endfor %}
+  <div style="margin-left:auto;display:flex;gap:0.5rem">
+    <a href="?year={{ year }}&estado=" class="btn btn-sm {% if not estado_filter %}btn-secondary{% else %}btn-ghost{% endif %}">Todos</a>
+    {% for key, (label, badge) in estados.items() %}
+    <a href="?year={{ year }}&estado={{ key }}" class="btn btn-sm {% if estado_filter == key %}btn-secondary{% else %}btn-ghost{% endif %}">{{ label }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="table-card">
+  <div class="table-card-header">
+    <h3>{{ presupuestos|length }} presupuesto{% if presupuestos|length != 1 %}s{% endif %} · {{ year }}</h3>
+    {% if presupuestos %}
+    <span style="font-size:0.8rem;color:var(--gray-500)">
+      Total: <strong>{{ "%.2f"|format(presupuestos|sum(attribute='total')) }} €</strong>
+    </span>
+    {% endif %}
+  </div>
+  {% if presupuestos %}
+  <table>
+    <thead>
+      <tr>
+        <th>Número</th><th>Fecha</th><th>Válido hasta</th><th>Cliente</th>
+        <th>Concepto</th><th class="text-right">Total</th><th>Estado</th><th>Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for p in presupuestos %}
+    {% set estado_info = estados.get(p.estado, ('—','badge-gray')) %}
+    <tr>
+      <td class="mono"><a href="{{ url_for('presupuesto_detalle', pid=p.id) }}">{{ p.numero }}</a></td>
+      <td>{{ p.fecha }}</td>
+      <td>
+        {% if p.fecha_validez %}
+          {% if p.fecha_validez < today.isoformat() and p.estado not in ('aceptado','facturado') %}
+            <span style="color:var(--accent)">{{ p.fecha_validez }} ⚠</span>
+          {% else %}
+            {{ p.fecha_validez }}
+          {% endif %}
+        {% else %}—{% endif %}
+      </td>
+      <td>{{ p.cliente_nombre or '—' }}</td>
+      <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ p.concepto }}">
+        {{ p.concepto[:40] }}{% if p.concepto|length > 40 %}…{% endif %}
+      </td>
+      <td class="amount"><strong>{{ "%.2f"|format(p.total) }} €</strong></td>
+      <td><span class="badge {{ estado_info[1] }}">{{ estado_info[0] }}</span></td>
+      <td>
+        <div class="action-buttons">
+          <a href="{{ url_for('presupuesto_pdf', pid=p.id) }}" class="btn btn-ghost btn-sm" title="Descargar PDF">⬇ PDF</a>
+          <a href="{{ url_for('presupuesto_editar', pid=p.id) }}" class="btn btn-ghost btn-sm">✏️</a>
+          {% if p.estado != 'facturado' %}
+          <form method="post" action="{{ url_for('presupuesto_eliminar', pid=p.id) }}" style="display:inline">
+            <button type="button" onclick="confirmDelete(this.form)" class="btn btn-ghost btn-sm" style="color:var(--accent)">🗑</button>
+          </form>
+          {% endif %}
+        </div>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">
+    <svg width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+    <p>No hay presupuestos en {{ year }}. <a href="{{ url_for('presupuesto_nuevo') }}">Crea el primero</a></p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

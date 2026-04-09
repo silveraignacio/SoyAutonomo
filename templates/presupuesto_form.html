@@ -1,0 +1,301 @@
+{% extends "base.html" %}
+{% block title %}{% if presupuesto %}Editar presupuesto{% else %}Nuevo presupuesto{% endif %}{% endblock %}
+{% block page_title %}{% if presupuesto %}Editar {{ presupuesto.numero }}{% else %}Nuevo presupuesto{% endif %}{% endblock %}
+{% block topbar_actions %}
+  {% if presupuesto %}
+  <a href="{{ url_for('presupuesto_detalle', pid=presupuesto.id) }}" class="btn btn-ghost btn-sm">👁 Ver</a>
+  {% endif %}
+  <a href="{{ url_for('presupuestos') }}" class="btn btn-ghost btn-sm">← Volver</a>
+{% endblock %}
+
+{% block content %}
+{% set selected_tipo_op = request.form.get('tipo_operacion', presupuesto.tipo_operacion if presupuesto else 'nacional') %}
+{% set selected_cliente = request.form.get('cliente_id', presupuesto.cliente_id if presupuesto else '') %}
+{% set selected_irpf = request.form.get('tipo_irpf', presupuesto.tipo_irpf if presupuesto else cfg.irpf_tipo)|float %}
+
+<form method="post">
+<div class="form-card form-card-wide">
+  {% if emisor_missing_fields %}
+  <div class="alert alert-warning" style="margin-bottom:1rem">
+    <strong>Faltan datos del emisor:</strong> completa en
+    <a href="{{ url_for('configuracion') }}">Configuración</a>: {{ emisor_missing_fields|join(', ') }}.
+  </div>
+  {% endif %}
+
+  <div class="form-grid">
+    <!-- Número -->
+    <div class="form-group">
+      <label class="form-label">Número de presupuesto *</label>
+      <input type="text" name="numero" class="form-control"
+             value="{{ request.form.get('numero', presupuesto.numero if presupuesto else next_num) }}" required>
+      <span class="form-hint">Generado automáticamente. Formato P{AÑO}-{NNNN}.</span>
+    </div>
+
+    <!-- Fecha -->
+    <div class="form-group">
+      <label class="form-label">Fecha *</label>
+      <input type="date" name="fecha" class="form-control"
+             value="{{ request.form.get('fecha', presupuesto.fecha if presupuesto else today) }}" required>
+    </div>
+
+    <!-- Válido hasta -->
+    <div class="form-group">
+      <label class="form-label">Válido hasta</label>
+      <input type="date" name="fecha_validez" class="form-control"
+             value="{{ request.form.get('fecha_validez', (presupuesto.fecha_validez or '') if presupuesto else '') }}">
+      <span class="form-hint">Fecha a partir de la cual el presupuesto puede no ser válido.</span>
+    </div>
+
+    <!-- Tipo operación -->
+    <div class="form-group">
+      <label class="form-label">Tipo de operación</label>
+      <select name="tipo_operacion" id="tipoOpSelect" class="form-control" onchange="recalcPresupuesto()">
+        <option value="nacional"  {% if selected_tipo_op == 'nacional'  %}selected{% endif %}>🇪🇸 Nacional</option>
+        <option value="ue"        {% if selected_tipo_op == 'ue'        %}selected{% endif %}>🇪🇺 UE (inversión sujeto pasivo)</option>
+        <option value="extraue"   {% if selected_tipo_op == 'extraue'   %}selected{% endif %}>🌍 Extra-UE (exenta)</option>
+      </select>
+    </div>
+
+    <!-- Cliente -->
+    <div class="form-group span2">
+      <label class="form-label">Cliente</label>
+      <select name="cliente_id" id="clienteSelect" class="form-control" onchange="loadCliente(this.value)">
+        <option value="">— Sin cliente —</option>
+        {% for c in clientes %}
+        <option value="{{ c.id }}"
+          data-tipo="{{ c.tipo }}"
+          {% if c.id|string == selected_cliente|string %}selected{% endif %}>
+          {{ c.nombre }}{% if c.nif %} · {{ c.nif }}{% endif %}
+        </option>
+        {% endfor %}
+      </select>
+      <span class="form-hint">Al seleccionar un cliente se ajusta automáticamente el tipo de operación.</span>
+    </div>
+
+    <!-- IRPF -->
+    <div class="form-group">
+      <label class="form-label">Retención IRPF %</label>
+      <select name="tipo_irpf" id="tipoIrpfSelect" class="form-control" onchange="recalcPresupuesto()">
+        <option value="0"  {% if selected_irpf == 0  %}selected{% endif %}>Sin retención</option>
+        <option value="7"  {% if selected_irpf == 7  %}selected{% endif %}>7%  (inicio actividad)</option>
+        <option value="15" {% if selected_irpf == 15 %}selected{% endif %}>15% (general profesional)</option>
+        <option value="19" {% if selected_irpf == 19 %}selected{% endif %}>19% (rendimientos capital)</option>
+      </select>
+    </div>
+
+    <!-- Condiciones -->
+    <div class="form-group span2">
+      <label class="form-label">Condiciones</label>
+      <textarea name="condiciones" class="form-control" rows="3"
+                placeholder="Condiciones de pago, plazo de entrega, garantía, etc.">{{ request.form.get('condiciones', (presupuesto.condiciones or '') if presupuesto else '') }}</textarea>
+      <span class="form-hint">Aparecerán al final del PDF del presupuesto.</span>
+    </div>
+
+    <!-- Notas -->
+    <div class="form-group span2">
+      <label class="form-label">Notas internas</label>
+      <textarea name="notas" class="form-control" rows="2"
+                placeholder="Observaciones internas (también aparecen en el PDF)">{{ request.form.get('notas', (presupuesto.notas or '') if presupuesto else '') }}</textarea>
+    </div>
+  </div>
+
+  <!-- Líneas -->
+  <div class="form-section-title" style="margin-top:1.5rem">Líneas del presupuesto</div>
+  <div style="overflow-x:auto">
+    <table id="lineasTable">
+      <thead>
+        <tr>
+          <th style="min-width:360px">Descripción *</th>
+          <th style="min-width:100px">Cantidad</th>
+          <th style="min-width:130px">Precio/u. €</th>
+          <th style="min-width:130px">Base €</th>
+          <th style="min-width:110px">IVA %</th>
+          <th style="min-width:130px">IVA €</th>
+          <th style="min-width:130px">Total línea €</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="lineasBody">
+        {% for linea in lineas %}
+        <tr class="linea-row">
+          <td><textarea name="linea_descripcion" rows="2" required placeholder="Servicio o producto">{{ linea.descripcion }}</textarea></td>
+          <td><input type="number" name="linea_cantidad" class="linea-cantidad" step="0.01" min="0.01" value="{{ linea.cantidad }}" required></td>
+          <td><input type="number" name="linea_precio_unitario" class="linea-precio" step="0.01" min="0" value="{{ linea.precio_unitario }}" required></td>
+          <td class="amount"><span class="linea-base">{{ "%.2f"|format(linea.base_imponible|float) }} €</span></td>
+          <td>
+            <select name="linea_tipo_iva" class="linea-iva">
+              <option value="21" {% if linea.tipo_iva|float == 21 %}selected{% endif %}>21%</option>
+              <option value="10" {% if linea.tipo_iva|float == 10 %}selected{% endif %}>10%</option>
+              <option value="4"  {% if linea.tipo_iva|float == 4  %}selected{% endif %}>4%</option>
+              <option value="0"  {% if linea.tipo_iva|float == 0  %}selected{% endif %}>0%</option>
+            </select>
+          </td>
+          <td class="amount"><span class="linea-cuota-iva">{{ "%.2f"|format(linea.cuota_iva|float) }} €</span></td>
+          <td class="amount"><strong class="linea-total">{{ "%.2f"|format(linea.total|float) }} €</strong></td>
+          <td><button type="button" class="btn btn-ghost btn-sm" onclick="removeLine(this)">✕</button></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div style="margin-top:0.85rem;display:flex;gap:0.75rem;align-items:center">
+    <button type="button" class="btn btn-ghost" onclick="addLine()">+ Añadir línea</button>
+    <span class="form-hint">Añade tantos conceptos como necesites.</span>
+  </div>
+
+  <!-- Resumen -->
+  <div id="resumenPresupuesto" class="invoice-summary" style="margin-top:1.25rem">
+    <div class="invoice-summary-row">
+      <span>Base imponible</span>
+      <strong id="rBase">0,00 €</strong>
+    </div>
+    <div class="invoice-summary-row" id="rowIva">
+      <span>IVA</span>
+      <strong id="rIva">0,00 €</strong>
+    </div>
+    <div class="invoice-summary-row" id="rowIrpf">
+      <span>IRPF</span>
+      <strong id="rIrpf">0,00 €</strong>
+    </div>
+    <div class="invoice-summary-row total">
+      <span>Total presupuesto</span>
+      <strong id="rTotal">0,00 €</strong>
+    </div>
+  </div>
+
+  <div style="margin-top:1.5rem;display:flex;gap:0.75rem">
+    <button type="submit" class="btn btn-primary">
+      {% if presupuesto %}💾 Guardar cambios{% else %}✅ Crear presupuesto{% endif %}
+    </button>
+    <a href="{{ url_for('presupuestos') }}" class="btn btn-ghost">Cancelar</a>
+  </div>
+</div>
+</form>
+
+<template id="lineaTemplate">
+  <tr class="linea-row">
+    <td><textarea name="linea_descripcion" rows="2" required placeholder="Servicio o producto"></textarea></td>
+    <td><input type="number" name="linea_cantidad" class="linea-cantidad" step="0.01" min="0.01" value="1" required></td>
+    <td><input type="number" name="linea_precio_unitario" class="linea-precio" step="0.01" min="0" required></td>
+    <td class="amount"><span class="linea-base">0,00 €</span></td>
+    <td>
+      <select name="linea_tipo_iva" class="linea-iva">
+        <option value="21" selected>21%</option>
+        <option value="10">10%</option>
+        <option value="4">4%</option>
+        <option value="0">0%</option>
+      </select>
+    </td>
+    <td class="amount"><span class="linea-cuota-iva">0,00 €</span></td>
+    <td class="amount"><strong class="linea-total">0,00 €</strong></td>
+    <td><button type="button" class="btn btn-ghost btn-sm" onclick="removeLine(this)">✕</button></td>
+  </tr>
+</template>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function fmt(v) {
+  return v.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' €';
+}
+
+function currentTipoOp() {
+  return document.getElementById('tipoOpSelect').value;
+}
+
+function currentTipoIrpf() {
+  return parseFloat(document.getElementById('tipoIrpfSelect').value) || 0;
+}
+
+function recalcRow(row) {
+  const qty   = parseFloat(row.querySelector('.linea-cantidad').value) || 0;
+  const price = parseFloat(row.querySelector('.linea-precio').value) || 0;
+  const ivaSelect = row.querySelector('.linea-iva');
+  const tipoOp = currentTipoOp();
+  const aplicaIva = tipoOp === 'nacional';
+
+  if (!aplicaIva) {
+    if (ivaSelect.value !== '0') ivaSelect.dataset.prevValue = ivaSelect.value;
+    ivaSelect.value = '0';
+  } else if (ivaSelect.value === '0' && ivaSelect.dataset.prevValue) {
+    ivaSelect.value = ivaSelect.dataset.prevValue;
+  }
+
+  const ivaRate = aplicaIva ? (parseFloat(ivaSelect.value) || 0) : 0;
+  const base     = Math.round(qty * price * 100) / 100;
+  const cuotaIva = Math.round(base * ivaRate) / 100;
+  const total    = Math.round((base + cuotaIva) * 100) / 100;
+
+  row.querySelector('.linea-base').textContent     = fmt(base);
+  row.querySelector('.linea-cuota-iva').textContent = fmt(cuotaIva);
+  row.querySelector('.linea-total').textContent     = fmt(total);
+  return {base, cuotaIva, total};
+}
+
+function recalcPresupuesto() {
+  let base = 0, iva = 0;
+  document.querySelectorAll('.linea-row').forEach(row => {
+    const t = recalcRow(row);
+    base += t.base;
+    iva  += t.cuotaIva;
+  });
+  const irpfRate = currentTipoIrpf();
+  const irpf  = Math.round(base * irpfRate) / 100;
+  const total = Math.round((base + iva - irpf) * 100) / 100;
+  const tipoOp = currentTipoOp();
+
+  document.getElementById('rBase').textContent  = fmt(base);
+  document.getElementById('rIva').textContent   = fmt(iva);
+  document.getElementById('rIrpf').textContent  = (irpf >= 0 ? '−' : '+') + fmt(Math.abs(irpf));
+  document.getElementById('rTotal').textContent = fmt(total);
+  document.getElementById('rowIva').style.display   = (tipoOp === 'nacional' && iva > 0) ? 'flex' : 'none';
+  document.getElementById('rowIrpf').style.display  = irpfRate > 0 ? 'flex' : 'none';
+}
+
+function bindLine(row) {
+  row.querySelectorAll('input, textarea, select').forEach(el => {
+    el.addEventListener('input',  recalcPresupuesto);
+    el.addEventListener('change', recalcPresupuesto);
+  });
+}
+
+function addLine() {
+  const tmpl = document.getElementById('lineaTemplate');
+  const row  = tmpl.content.firstElementChild.cloneNode(true);
+  document.getElementById('lineasBody').appendChild(row);
+  bindLine(row);
+  recalcPresupuesto();
+}
+
+function removeLine(btn) {
+  const rows = document.querySelectorAll('.linea-row');
+  if (rows.length === 1) {
+    const row = rows[0];
+    row.querySelector('textarea[name="linea_descripcion"]').value = '';
+    row.querySelector('.linea-cantidad').value = '1';
+    row.querySelector('.linea-precio').value = '';
+    row.querySelector('.linea-iva').value = '21';
+    recalcPresupuesto();
+    return;
+  }
+  btn.closest('.linea-row').remove();
+  recalcPresupuesto();
+}
+
+function loadCliente(id) {
+  if (!id) return;
+  fetch(`/api/cliente/${id}`).then(r => r.json()).then(c => {
+    if (c.tipo) {
+      const map = {ue: 'ue', extraue: 'extraue'};
+      document.getElementById('tipoOpSelect').value = map[c.tipo] || 'nacional';
+      recalcPresupuesto();
+    }
+  });
+}
+
+document.querySelectorAll('.linea-row').forEach(bindLine);
+recalcPresupuesto();
+loadCliente(document.getElementById('clienteSelect')?.value);
+</script>
+{% endblock %}

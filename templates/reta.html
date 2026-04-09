@@ -1,0 +1,285 @@
+{% extends "base.html" %}
+{% block title %}RETA — Seguridad Social{% endblock %}
+{% block page_title %}RETA · Cuotas Seguridad Social{% endblock %}
+
+{% block content %}
+
+<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:1rem 1.25rem;margin-bottom:1.25rem;font-size:0.84rem">
+  <div style="font-weight:700;color:#1e40af;margin-bottom:0.6rem">ℹ️ Cómo funciona tu cuota RETA</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0.75rem;color:#1e3a5f">
+    <div>
+      <div style="font-weight:600;margin-bottom:0.2rem">📐 Tu cuota depende de lo que ganas</div>
+      <div style="color:#374151">Se calcula sobre tu <strong>rendimiento neto estimado</strong>: ingresos menos gastos × 0,95. A más rendimiento, mayor tramo y cuota.</div>
+    </div>
+    <div>
+      <div style="font-weight:600;margin-bottom:0.2rem">🔄 Puedes cambiar de tramo</div>
+      <div style="color:#374151">Hasta <strong>6 veces al año</strong> si tus ingresos cambian. Comunícalo a la Seguridad Social antes de que acabe el mes en el que quieres que surta efecto.</div>
+    </div>
+    <div>
+      <div style="font-weight:600;margin-bottom:0.2rem">📊 Ajuste a final de año</div>
+      <div style="color:#374151">Con la Renta, la SS compara lo que pagaste con lo que debías. Si pagaste de más te devuelven; si pagaste de menos, te cobran la diferencia.</div>
+    </div>
+  </div>
+</div>
+
+<!-- ─── CONFIGURACIÓN ────────────────────────────────────────────────────── -->
+<div class="table-card" style="margin-bottom:1.25rem">
+  <div class="table-card-header"><h3>⚙️ Configuración RETA</h3></div>
+  <form method="post" action="{{ url_for('reta_config') }}" style="padding:1rem 1.25rem;display:flex;gap:1.5rem;flex-wrap:wrap;align-items:flex-end">
+    <div class="form-group" style="margin:0;min-width:200px">
+      <label class="form-label">Fecha de alta en RETA</label>
+      <input type="date" name="fecha_alta_reta" class="form-control"
+             value="{{ cfg.get('fecha_alta_reta','') }}">
+    </div>
+    <div class="form-group" style="margin:0">
+      <label class="form-label">Tarifa plana activa</label>
+      <label style="display:flex;align-items:center;gap:0.5rem;height:38px;cursor:pointer">
+        <input type="checkbox" name="reta_tarifa_plana" {% if tarifa_plana_activa %}checked{% endif %}>
+        <span style="font-size:0.85rem">Sí, estoy en tarifa plana (80 €/mes)</span>
+      </label>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm">Guardar configuración</button>
+  </form>
+</div>
+
+<!-- Selector de año -->
+<div class="filter-row">
+  <label style="font-weight:600;font-size:0.85rem">Año:</label>
+  {% for y in years %}
+  <a href="?year={{ y }}" class="btn btn-sm {% if y == year %}btn-secondary{% else %}btn-ghost{% endif %}">{{ y }}</a>
+  {% endfor %}
+</div>
+
+<!-- ─── ESTIMACIÓN TRAMO ──────────────────────────────────────────────────── -->
+<div class="table-card" style="margin-bottom:1.25rem">
+  <div class="table-card-header">
+    <h3>📊 Estimación rendimiento neto · {{ year }}</h3>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1rem;padding:1rem 1.25rem">
+
+    <div style="background:var(--gray-100);border-radius:8px;padding:0.85rem 1rem">
+      <div style="font-size:0.75rem;color:var(--gray-500);margin-bottom:0.25rem">Ingresos facturados</div>
+      <div style="font-size:1.2rem;font-weight:700;font-family:var(--mono)">{{ "%.2f"|format(estimacion.ingresos) }} €</div>
+    </div>
+
+    <div style="background:var(--gray-100);border-radius:8px;padding:0.85rem 1rem">
+      <div style="font-size:0.75rem;color:var(--gray-500);margin-bottom:0.25rem">Gastos deducibles (sin RETA)</div>
+      <div style="font-size:1.2rem;font-weight:700;font-family:var(--mono)">{{ "%.2f"|format(estimacion.gastos_sin_reta) }} €</div>
+    </div>
+
+    <div style="background:var(--gray-100);border-radius:8px;padding:0.85rem 1rem">
+      <div style="font-size:0.75rem;color:var(--gray-500);margin-bottom:0.25rem">Rendimiento neto anual (×0,95)</div>
+      <div style="font-size:1.2rem;font-weight:700;font-family:var(--mono);color:var(--blue)">{{ "%.2f"|format(estimacion.rto_neto_anual) }} €</div>
+    </div>
+
+    <div style="background:var(--gray-100);border-radius:8px;padding:0.85rem 1rem">
+      <div style="font-size:0.75rem;color:var(--gray-500);margin-bottom:0.25rem">Rendimiento neto mensual</div>
+      <div style="font-size:1.2rem;font-weight:700;font-family:var(--mono)">{{ "%.2f"|format(estimacion.rto_neto_mensual) }} €</div>
+    </div>
+
+    <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:0.85rem 1rem">
+      <div style="font-size:0.75rem;color:var(--gray-500);margin-bottom:0.25rem">Tramo estimado</div>
+      <div style="font-size:1.4rem;font-weight:700;color:#1d4ed8">Tramo {{ estimacion.tramo[0] }}</div>
+      <div style="font-size:0.78rem;color:var(--gray-500)">
+        Cuota mínima: <strong>{{ "%.2f"|format(estimacion.tramo[4]) }} €/mes</strong>
+      </div>
+    </div>
+
+    <div style="background:{% if tarifa_plana_activa %}#f0fdf4;border:1px solid #bbf7d0{% else %}var(--gray-100){% endif %};border-radius:8px;padding:0.85rem 1rem">
+      <div style="font-size:0.75rem;color:var(--gray-500);margin-bottom:0.25rem">Tarifa plana</div>
+      {% if tarifa_plana_activa %}
+      <div style="font-size:1.2rem;font-weight:700;color:#15803d">{{ "%.2f"|format(tarifa_plana_importe) }} €/mes ✅</div>
+      <div style="font-size:0.75rem;color:#15803d">Activa (primeros 12 meses)</div>
+      {% else %}
+      <div style="font-size:1rem;color:var(--gray-500)">No activa</div>
+      {% endif %}
+    </div>
+
+  </div>
+</div>
+
+<!-- ─── GRID DE PAGOS MENSUALES ──────────────────────────────────────────── -->
+<div class="table-card" style="margin-bottom:1.25rem">
+  <div class="table-card-header">
+    <h3>📅 Pagos mensuales · {{ year }}</h3>
+    <span style="font-size:0.8rem;color:var(--gray-500)">
+      Total pagado: <strong>{{ "%.2f"|format(total_pagado) }} €</strong>
+    </span>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:0.75rem;padding:1rem 1.25rem">
+    {% for mes in meses %}
+    <div style="border:1px solid {% if mes.pagado %}#bbf7d0{% elif mes.pasado %}#fecaca{% else %}var(--gray-300){% endif %};
+                border-radius:8px;padding:0.75rem;
+                background:{% if mes.pagado %}#f0fdf4{% elif mes.pasado and not mes.pagado %}#fff7f7{% else %}var(--bg){% endif %}">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem">
+        <strong style="font-size:0.9rem">{{ mes.nombre }}</strong>
+        {% if mes.pagado %}
+          <span class="badge badge-green">Pagado</span>
+        {% elif mes.pasado %}
+          <span class="badge badge-red">Pendiente</span>
+        {% else %}
+          <span class="badge" style="background:var(--gray-200);color:var(--gray-600)">Futuro</span>
+        {% endif %}
+      </div>
+
+      {% if mes.pago %}
+      <div style="font-family:var(--mono);font-size:1rem;font-weight:700;margin-bottom:0.25rem">
+        {{ "%.2f"|format(mes.importe) }} €
+      </div>
+      {% if mes.pago.fecha_pago %}
+      <div style="font-size:0.75rem;color:var(--gray-500)">Pagado el {{ mes.pago.fecha_pago }}</div>
+      {% endif %}
+      {% if mes.pago.notas %}
+      <div style="font-size:0.72rem;color:var(--gray-500);margin-top:0.2rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="{{ mes.pago.notas }}">{{ mes.pago.notas }}</div>
+      {% endif %}
+      {% if mes.pago.comprobante_path %}
+      <div style="margin-top:0.35rem">
+        <a href="{{ url_for('static', filename=mes.pago.comprobante_path) }}" target="_blank"
+           style="font-size:0.72rem;color:var(--blue)">📎 {{ mes.pago.comprobante_nombre or 'Justificante' }}</a>
+      </div>
+      {% endif %}
+      {% else %}
+      <div style="font-family:var(--mono);font-size:0.85rem;color:var(--gray-400);margin-bottom:0.4rem">
+        {% if tarifa_plana_activa %}
+        {{ "%.2f"|format(tarifa_plana_importe) }} € est.
+        {% else %}
+        {{ "%.2f"|format(estimacion.tramo[4]) }} € est.
+        {% endif %}
+      </div>
+      {% endif %}
+
+      <button onclick="abrirModal({{ mes.num }}, '{{ mes.nombre }}')"
+              class="btn btn-ghost btn-sm" style="width:100%;margin-top:0.4rem;font-size:0.78rem">
+        {% if mes.pago %}✏️ Editar{% else %}+ Registrar pago{% endif %}
+      </button>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- ─── TABLA DE TRAMOS ──────────────────────────────────────────────────── -->
+<div class="table-card" style="margin-bottom:1.25rem">
+  <div class="table-card-header">
+    <h3>📋 Tabla de tramos RETA 2025/2026</h3>
+    <span style="font-size:0.78rem;color:var(--gray-500)">Cotización 31,5% · Base mínima — máxima</span>
+  </div>
+  <div style="overflow-x:auto">
+  <table>
+    <thead>
+      <tr>
+        <th>Tramo</th>
+        <th>Rend. neto mensual hasta</th>
+        <th class="text-right">Base mín. (€/mes)</th>
+        <th class="text-right">Base máx. (€/mes)</th>
+        <th class="text-right">Cuota mín. (€/mes)</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for t in tramos %}
+    <tr {% if estimacion.tramo[0] == t[0] %}style="background:#eff6ff;font-weight:700"{% endif %}>
+      <td class="mono">{{ t[0] }}</td>
+      <td class="mono">{% if t[1] %}≤ {{ "%.2f"|format(t[1]) }} €{% else %}Sin límite{% endif %}</td>
+      <td class="amount">{{ "%.2f"|format(t[2]) }} €</td>
+      <td class="amount">{{ "%.2f"|format(t[3]) }} €</td>
+      <td class="amount">{{ "%.2f"|format(t[4]) }} €</td>
+      <td>{% if estimacion.tramo[0] == t[0] %}<span class="badge badge-blue">← Tu tramo</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<!-- ─── MODAL PAGO ────────────────────────────────────────────────────────── -->
+<div id="modalPago" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:1000;align-items:center;justify-content:center">
+  <div style="background:#ffffff;border-radius:12px;padding:1.5rem;width:400px;max-width:95vw;box-shadow:0 12px 40px rgba(0,0,0,0.3)">
+    <h3 style="margin:0 0 1rem;color:#1a1a2e" id="modalPagoTitle">Registrar pago RETA</h3>
+    <form method="post" action="{{ url_for('reta_pago') }}" enctype="multipart/form-data">
+      <input type="hidden" name="year" value="{{ year }}">
+      <input type="hidden" name="mes" id="modalMes" value="">
+
+      <div class="form-group">
+        <label class="form-label">Importe pagado (€) *</label>
+        <input type="number" name="importe" id="modalImporte" class="form-control"
+               step="0.01" min="0" required
+               value="{% if tarifa_plana_activa %}{{ tarifa_plana_importe }}{% else %}{{ estimacion.tramo[4] }}{% endif %}">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Fecha de pago</label>
+        <input type="date" name="fecha_pago" id="modalFechaPago" class="form-control"
+               value="{{ today.isoformat() }}">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Justificante / Recibo SS (PDF, JPG, PNG)</label>
+        <input type="file" name="comprobante_file" class="form-control"
+               accept=".pdf,.png,.jpg,.jpeg"
+               style="font-size:0.85rem;padding:0.4rem">
+        <span class="form-hint">Adjunta el recibo de cotización descargado de la Seguridad Social.</span>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Notas</label>
+        <input type="text" name="notas" id="modalNotas" class="form-control"
+               placeholder="Referencia, observaciones...">
+      </div>
+
+      <div style="display:flex;gap:0.75rem;justify-content:flex-end;margin-top:1.25rem">
+        <button type="button" onclick="cerrarModal()" class="btn btn-ghost btn-sm">Cancelar</button>
+        <button type="submit" class="btn btn-primary btn-sm">Guardar pago</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+const pagosDatos = {
+  {% for mes in meses %}
+  {{ mes.num }}: {
+    importe: {{ mes.importe }},
+    fecha_pago: "{{ mes.pago.fecha_pago if mes.pago and mes.pago.fecha_pago else '' }}",
+    notas: "{{ mes.pago.notas|e if mes.pago and mes.pago.notas else '' }}"
+  }{% if not loop.last %},{% endif %}
+  {% endfor %}
+};
+
+const cuotaEstimada = {{ estimacion.tramo[4] }};
+const tarifaPlana = {{ tarifa_plana_importe }};
+const tarifaPlanaActiva = {{ 'true' if tarifa_plana_activa else 'false' }};
+
+function abrirModal(mes, nombre) {
+  const d = pagosDatos[mes];
+  document.getElementById('modalPagoTitle').textContent = 'Pago RETA — ' + nombre;
+  document.getElementById('modalMes').value = mes;
+  document.getElementById('modalNotas').value = d.notas || '';
+
+  if (d.importe > 0) {
+    document.getElementById('modalImporte').value = d.importe.toFixed(2);
+  } else {
+    document.getElementById('modalImporte').value = (tarifaPlanaActiva ? tarifaPlana : cuotaEstimada).toFixed(2);
+  }
+
+  if (d.fecha_pago) {
+    document.getElementById('modalFechaPago').value = d.fecha_pago;
+  }
+
+  document.getElementById('modalPago').style.display = 'flex';
+}
+
+function cerrarModal() {
+  document.getElementById('modalPago').style.display = 'none';
+}
+
+document.getElementById('modalPago').addEventListener('click', function(e) {
+  if (e.target === this) cerrarModal();
+});
+
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') cerrarModal();
+});
+</script>
+
+{% endblock %}

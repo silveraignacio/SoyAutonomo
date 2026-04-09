@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}{% if asset %}Editar bien{% else %}Nuevo bien de inversión{% endif %}{% endblock %}
+{% block page_title %}{% if asset %}Editar bien de inversión{% else %}Nuevo bien de inversión{% endif %}{% endblock %}
+
+{% block content %}
+<form method="post" enctype="multipart/form-data">
+<div class="form-card">
+  <h3 style="margin-bottom:1.5rem;font-size:1rem;color:var(--gray-500)">Datos del bien de inversión</h3>
+
+  <div class="form-grid">
+    <div class="form-group span2">
+      <label>Descripción *</label>
+      <input type="text" name="descripcion" value="{{ asset.descripcion if asset else '' }}" required
+             placeholder="Ej. MacBook Pro 14', Mesa de escritorio...">
+    </div>
+
+    <div class="form-group">
+      <label>Categoría</label>
+      <select name="categoria">
+        {% for key, label in categorias %}
+        <option value="{{ key }}" {% if asset and asset.categoria == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label>Fecha de compra *</label>
+      <input type="date" name="fecha_compra" value="{{ asset.fecha_compra if asset else today }}" required>
+    </div>
+
+    <div class="form-group">
+      <label>Valor de compra (€, sin IVA) *</label>
+      <input type="number" name="valor_compra" step="0.01" min="0"
+             value="{{ '%.2f'|format(asset.valor_compra|float) if asset else '' }}" required
+             placeholder="0.00">
+      <span class="form-hint">Introduzca la base imponible, sin IVA.</span>
+    </div>
+
+    <div class="form-group">
+      <label>Vida útil (años) *</label>
+      <input type="number" name="vida_util_anos" min="1" max="50"
+             value="{{ asset.vida_util_anos if asset else 5 }}" required>
+      <span class="form-hint">Equipo inf.: 4 años · Maquinaria: 8 · Mobiliario: 10 · Vehículo: 6.</span>
+    </div>
+
+    <div class="form-group">
+      <label>Cuota anual personalizada (€) — opcional</label>
+      <input type="number" name="cuota_anual_override" step="0.01" min="0"
+             value="{{ '%.2f'|format(asset.cuota_anual_override|float) if asset and asset.cuota_anual_override else '' }}"
+             placeholder="Dejar vacío para calcular automáticamente (valor ÷ vida útil)">
+    </div>
+
+    <div class="form-group span2">
+      <label>Notas</label>
+      <input type="text" name="notas" value="{{ asset.notas if asset else '' }}"
+             placeholder="Número de serie, factura de compra, observaciones...">
+    </div>
+
+    <div class="form-group span2">
+      <label>Factura de compra adjunta</label>
+      <input type="file" name="adjunto" accept=".pdf,.png,.jpg,.jpeg">
+      {% if asset and asset.adjunto_nombre %}
+      <span class="form-hint">
+        Archivo actual:
+        <a href="{{ url_for('static', filename=asset.adjunto_path) }}" target="_blank">{{ asset.adjunto_nombre }}</a>
+        — subir otro archivo lo reemplazará.
+      </span>
+      {% else %}
+      <span class="form-hint">PDF, PNG o JPG. Opcional.</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <div style="margin-top:1.5rem;display:flex;gap:0.75rem">
+    <button type="submit" class="btn btn-primary">💾 Guardar</button>
+    <a href="{{ url_for('amortizaciones') }}" class="btn btn-ghost">Cancelar</a>
+  </div>
+</div>
+</form>
+{% endblock %}

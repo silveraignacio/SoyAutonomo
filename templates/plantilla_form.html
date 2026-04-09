@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}{% if plantilla %}Editar plantilla{% else %}Nueva plantilla{% endif %}{% endblock %}
+{% block page_title %}{% if plantilla %}Editar plantilla{% else %}Nueva plantilla recurrente{% endif %}{% endblock %}
+{% block topbar_actions %}
+  <a href="{{ url_for('gastos_plantillas') }}" class="btn btn-ghost btn-sm">← Plantillas</a>
+{% endblock %}
+
+{% block content %}
+<form method="post">
+<div class="form-card">
+  <div class="form-grid">
+
+    <div class="form-group span2">
+      <label>Concepto *</label>
+      <input type="text" name="concepto" value="{{ plantilla.concepto if plantilla else '' }}" required
+             placeholder="Ej. Cuota RETA, Alquiler oficina, Hosting...">
+    </div>
+
+    <div class="form-group">
+      <label>Proveedor</label>
+      <select id="proveedorSelect" onchange="onProveedorChange(this.value)" style="width:100%">
+        <option value="">— Seleccionar proveedor —</option>
+        {% for p in lista_proveedores %}
+        <option value="{{ p.id }}" data-nif="{{ p.nif or '' }}"
+          {% if plantilla and plantilla.proveedor_id == p.id %}selected{% endif %}>
+          {{ p.nombre }}{% if p.nif %} · {{ p.nif }}{% endif %}
+        </option>
+        {% endfor %}
+      </select>
+      <input type="hidden" name="proveedor_id" id="proveedorIdInput"
+             value="{{ plantilla.proveedor_id if plantilla and plantilla.proveedor_id else '' }}">
+    </div>
+
+    <div class="form-group">
+      <label>Nombre proveedor (manual)</label>
+      <input type="text" name="proveedor" id="proveedorNombre"
+             value="{{ plantilla.proveedor if plantilla else '' }}" required placeholder="Nombre proveedor">
+    </div>
+
+    <div class="form-group">
+      <label>NIF proveedor</label>
+      <input type="text" name="nif_proveedor" id="proveedorNif"
+             value="{{ plantilla.nif_proveedor if plantilla else '' }}">
+    </div>
+
+    <div class="form-group">
+      <label>Periodicidad *</label>
+      <select name="periodicidad">
+        <option value="mensual" {% if not plantilla or plantilla.periodicidad=='mensual' %}selected{% endif %}>Mensual</option>
+        <option value="trimestral" {% if plantilla and plantilla.periodicidad=='trimestral' %}selected{% endif %}>Trimestral</option>
+        <option value="anual" {% if plantilla and plantilla.periodicidad=='anual' %}selected{% endif %}>Anual</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label>Categoría</label>
+      <select name="categoria">
+        {% for val, label in categorias %}
+        <option value="{{ val }}" {% if plantilla and plantilla.categoria==val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label>Origen fiscal</label>
+      <select name="origen_fiscal">
+        {% for val, label in gasto_origenes %}
+        <option value="{{ val }}" {% if (plantilla and plantilla.origen_fiscal==val) or (not plantilla and val=='interior') %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label>Base imponible (€) *</label>
+      <input type="number" name="base_imponible" step="0.01" min="0"
+             value="{{ '%.2f'|format(plantilla.base_imponible) if plantilla else '' }}" required>
+    </div>
+
+    <div class="form-group">
+      <label>Tipo IVA (%)</label>
+      <select name="tipo_iva">
+        <option value="21" {% if not plantilla or plantilla.tipo_iva==21 %}selected{% endif %}>21%</option>
+        <option value="10" {% if plantilla and plantilla.tipo_iva==10 %}selected{% endif %}>10%</option>
+        <option value="4" {% if plantilla and plantilla.tipo_iva==4 %}selected{% endif %}>4%</option>
+        <option value="0" {% if plantilla and plantilla.tipo_iva==0 %}selected{% endif %}>0% (exento)</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label>% Deducible IRPF</label>
+      <input type="number" name="deducible_irpf_pct" min="0" max="100" step="1"
+             value="{{ plantilla.deducible_irpf_pct|int if plantilla else 100 }}">
+    </div>
+
+    {% if plantilla %}
+    <div class="form-group">
+      <label>Estado</label>
+      <select name="activa">
+        <option value="1" {% if plantilla.activa %}selected{% endif %}>Activa</option>
+        <option value="0" {% if not plantilla.activa %}selected{% endif %}>Inactiva</option>
+      </select>
+    </div>
+    {% endif %}
+
+    <div class="form-group span2">
+      <label>Notas</label>
+      <input type="text" name="notas" value="{{ plantilla.notas if plantilla else '' }}">
+    </div>
+  </div>
+
+  <div style="margin-top:1.5rem;display:flex;gap:0.75rem">
+    <button type="submit" class="btn btn-primary">{% if plantilla %}💾 Guardar{% else %}✅ Crear plantilla{% endif %}</button>
+    <a href="{{ url_for('gastos_plantillas') }}" class="btn btn-ghost">Cancelar</a>
+  </div>
+</div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function onProveedorChange(id) {
+  const sel = document.getElementById('proveedorSelect');
+  document.getElementById('proveedorIdInput').value = id;
+  if (id) {
+    const opt = sel.options[sel.selectedIndex];
+    const nombre = opt.text.split(' · ')[0].trim();
+    const nif = opt.dataset.nif || '';
+    const nomInput = document.getElementById('proveedorNombre');
+    const nifInput = document.getElementById('proveedorNif');
+    nomInput.value = nombre; nomInput.readOnly = true; nomInput.style.background = 'var(--gray-100)';
+    nifInput.value = nif; nifInput.readOnly = true; nifInput.style.background = 'var(--gray-100)';
+  } else {
+    document.getElementById('proveedorNombre').readOnly = false;
+    document.getElementById('proveedorNombre').style.background = '';
+    document.getElementById('proveedorNif').readOnly = false;
+    document.getElementById('proveedorNif').style.background = '';
+  }
+}
+const _sel = document.getElementById('proveedorSelect');
+if (_sel && _sel.value) onProveedorChange(_sel.value);
+</script>
+{% endblock %}

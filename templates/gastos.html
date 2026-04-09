@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Gastos{% endblock %}
+{% block page_title %}Gastos / Facturas recibidas{% endblock %}
+{% block topbar_actions %}
+  <a href="{{ url_for('gastos_plantillas') }}" class="btn btn-ghost btn-sm">🔁 Plantillas</a>
+  <a href="{{ url_for('gasto_nuevo') }}" class="btn btn-primary btn-sm">+ Nuevo gasto</a>
+{% endblock %}
+
+{% block content %}
+{% if plantillas_pendientes %}
+<div class="alert alert-warning" style="margin-bottom:1rem">
+  <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap">
+    <span style="font-size:0.85rem"><strong>🔁 {{ plantillas_pendientes|length }} gasto(s) recurrente(s) pendiente(s) de crear este período:</strong></span>
+    {% for p in plantillas_pendientes %}
+    <form method="post" action="{{ url_for('plantilla_crear_gasto', tid=p.id) }}" style="display:inline">
+      <button type="submit" class="btn btn-sm btn-primary" title="{{ p.proveedor }} · {{ '%.2f'|format(p.base_imponible) }} €">
+        ✚ {{ p.concepto }}
+      </button>
+    </form>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+<div class="filter-row">
+  <label style="font-weight:600;font-size:0.85rem">Año:</label>
+  {% for y in years %}
+  <a href="?year={{ y }}" class="btn btn-sm {% if y|int == selected_year %}btn-secondary{% else %}btn-ghost{% endif %}">{{ y }}</a>
+  {% endfor %}
+  {% if not years %}
+  <a href="?year={{ selected_year }}" class="btn btn-sm btn-secondary">{{ selected_year }}</a>
+  {% endif %}
+  <div style="margin-left:auto">
+    <a href="{{ url_for('informe_csv', year=selected_year, tipo='gastos') }}" class="btn btn-ghost btn-sm">⬇ CSV</a>
+  </div>
+</div>
+
+<div class="table-card">
+  <div class="table-card-header">
+    <h3>{{ gastos|length }} gastos · {{ selected_year }}</h3>
+    <span style="font-size:0.8rem;color:var(--gray-500)">
+      Total gasto: <strong>{{ "%.2f"|format(gastos|sum(attribute='total')) }} €</strong> |
+      IVA deducible: <strong>{{ "%.2f"|format(gastos|sum(attribute='cuota_iva_deducible')) }} €</strong>
+    </span>
+  </div>
+  {% if gastos %}
+  <table>
+    <thead>
+      <tr><th>Nº Rec.</th><th>Fecha</th><th>Proveedor</th><th>Concepto</th><th>Categoría</th>
+      <th class="text-right">Base</th><th class="text-right">IVA deducible</th>
+      <th class="text-right">Total</th><th>Estado</th><th></th><th>Acciones</th></tr>
+    </thead>
+    <tbody>
+    {% for g in gastos %}
+    <tr>
+      <td class="mono" style="font-size:0.75rem;color:var(--gray-500)">{{ g.numero_recepcion or '—' }}</td>
+      <td>{{ g.fecha }}</td>
+      <td>{{ g.proveedor }}</td>
+      <td>{{ g.concepto[:35] }}{% if g.concepto|length > 35 %}…{% endif %}</td>
+      <td><span class="badge badge-gray" style="font-size:0.65rem">{{ categorias.get(g.categoria, g.categoria) }}</span></td>
+      <td class="amount">{{ "%.2f"|format(g.base_imponible) }}</td>
+      <td class="amount" style="color:var(--blue)">{{ "%.2f"|format(g.cuota_iva_deducible) }} €</td>
+      <td class="amount"><strong>{{ "%.2f"|format(g.total) }} €</strong></td>
+      <td>{% if g.estado=='pagado' %}<span class="badge badge-green">Pagado</span>
+          {% else %}<span class="badge badge-yellow">Pendiente</span>{% endif %}</td>
+      <td style="text-align:center">
+        {% if g.adjunto_path %}
+        <a href="{{ url_for('static', filename=g.adjunto_path) }}" target="_blank" title="{{ g.adjunto_nombre }}" style="font-size:1rem;text-decoration:none">📎</a>
+        {% endif %}
+      </td>
+      <td>
+        <div class="action-buttons">
+          <a href="{{ url_for('gasto_editar', gid=g.id) }}" class="btn btn-ghost btn-sm">✏️</a>
+          <form method="post" action="{{ url_for('gasto_eliminar', gid=g.id) }}" style="display:inline">
+            <button type="button" onclick="confirmDelete(this.form)" class="btn btn-ghost btn-sm" style="color:var(--accent)">🗑</button>
+          </form>
+        </div>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">
+    <svg width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+    <p>No hay gastos para {{ selected_year }}. <a href="{{ url_for('gasto_nuevo') }}">Registra el primero</a></p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

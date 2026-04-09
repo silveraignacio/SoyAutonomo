@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Clientes{% endblock %}
+{% block page_title %}Clientes{% endblock %}
+{% block topbar_actions %}
+  <a href="{{ url_for('cliente_nuevo') }}" class="btn btn-primary btn-sm">+ Nuevo cliente</a>
+{% endblock %}
+{% block content %}
+<div class="table-card">
+  <div class="table-card-header"><h3>{{ clientes|length }} clientes</h3></div>
+  {% if clientes %}
+  <table>
+    <thead><tr><th>Nombre</th><th>NIF</th><th>Ciudad</th><th>Tipo</th><th>Email</th><th>Acciones</th></tr></thead>
+    <tbody>
+    {% for c in clientes %}
+    <tr>
+      <td><strong>{{ c.nombre }}</strong></td>
+      <td class="mono">{{ c.nif or '—' }}</td>
+      <td>{{ c.ciudad or '—' }}, {{ c.pais }}</td>
+      <td>
+        {% if c.tipo == 'ue' %}<span class="badge badge-blue">🇪🇺 UE</span>
+        {% elif c.tipo == 'extraue' %}<span class="badge badge-gray">🌍 Extra-UE</span>
+        {% else %}<span class="badge badge-green">🇪🇸 Nacional</span>{% endif %}
+        {% if (c.persona_tipo or 'empresa') == 'particular' %}
+          <span class="badge badge-gray" style="font-size:0.65rem">👤 Particular</span>
+        {% endif %}
+      </td>
+      <td>{{ c.email or '—' }}</td>
+      <td>
+        <div class="action-buttons">
+          <a href="{{ url_for('cliente_editar', cid=c.id) }}" class="btn btn-ghost btn-sm">✏️</a>
+          <form method="post" action="{{ url_for('cliente_eliminar', cid=c.id) }}" style="display:inline">
+            <button type="button" onclick="confirmDelete(this.form)" class="btn btn-ghost btn-sm" style="color:var(--accent)">🗑</button>
+          </form>
+        </div>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state"><p>No hay clientes. <a href="{{ url_for('cliente_nuevo') }}">Añade el primero</a></p></div>
+  {% endif %}
+</div>
+{% endblock %}

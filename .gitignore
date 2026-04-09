@@ -1,0 +1,41 @@
+# Base de datos (contiene datos personales y fiscales)
+instance/
+*.db
+*.db-shm
+*.db-wal
+
+# Archivos subidos (logos, adjuntos de gastos)
+static/uploads/
+
+# Documentación compilada (se genera con `mkdocs build`)
+static/manual/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+venv/
+env/
+.venv/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Editores
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Variables de entorno
+.env
+.env.local

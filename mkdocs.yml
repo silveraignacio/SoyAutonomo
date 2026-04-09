@@ -1,0 +1,96 @@
+site_name: "OpenAutonomo — Documentación"
+site_description: "Guía de usuario de OpenAutonomo, la app de gestión fiscal para autónomos españoles en estimación directa simplificada."
+site_author: "OpenAutonomo"
+site_url: ""
+docs_dir: docs
+site_dir: static/manual
+
+theme:
+  name: material
+  language: es
+  palette:
+    - scheme: default
+      primary: indigo
+      accent: amber
+      toggle:
+        icon: material/brightness-7
+        name: Cambiar a modo oscuro
+    - scheme: slate
+      primary: indigo
+      accent: amber
+      toggle:
+        icon: material/brightness-4
+        name: Cambiar a modo claro
+  font:
+    text: Inter
+    code: Fira Code
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.tabs.link
+    - content.code.copy
+  icon:
+    logo: material/calculator-variant
+
+plugins:
+  - search:
+      lang: es
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+      toc_depth: 3
+  - def_list
+  - pymdownx.keys
+  - pymdownx.mark
+
+nav:
+  - Inicio: index.md
+  - Instalación: instalacion.md
+  - Primeros pasos: primeros-pasos.md
+  - Facturación:
+    - Facturas emitidas: facturas.md
+    - Presupuestos: presupuestos.md
+    - Gastos recibidos: gastos.md
+    - Plantillas de gasto: plantillas-gasto.md
+    - Clientes: clientes.md
+    - Proveedores: proveedores.md
+  - Fiscalidad:
+    - modelos-fiscales/index.md
+    - Modelo 130 — IRPF trimestral: modelos-fiscales/modelo-130.md
+    - Modelo 303 — IVA trimestral: modelos-fiscales/modelo-303.md
+    - Modelo 347 — Operaciones terceros: modelos-fiscales/modelo-347.md
+    - Amortizaciones: amortizaciones.md
+    - Libros registro: libros-registro.md
+    - Calendario fiscal: calendario-fiscal.md
+  - Panel de control: dashboard.md
+  - Configuración: configuracion.md
+  - Referencia:
+    - Glosario fiscal: glosario.md
+    - Preguntas frecuentes: faq.md
+
+extra_css:
+  - assets/extra.css
+
+extra:
+  generator: false
+
+copyright: "OpenAutonomo &mdash; Gestión fiscal para autónomos españoles"

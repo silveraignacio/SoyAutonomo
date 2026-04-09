@@ -1,0 +1,473 @@
+{% extends "base.html" %}
+{% block title %}{% if gasto %}Editar gasto{% else %}Nuevo gasto{% endif %}{% endblock %}
+{% block page_title %}{% if gasto %}Editar gasto{% else %}Nuevo gasto{% endif %}{% endblock %}
+{% block topbar_actions %}
+  <a href="{{ url_for('gastos') }}" class="btn btn-ghost btn-sm">← Volver</a>
+{% endblock %}
+
+{% block content %}
+<form method="post" enctype="multipart/form-data" id="gastoForm">
+<div class="form-card">
+  <div class="form-grid">
+
+    {% if gasto and gasto.numero_recepcion %}
+    <div class="form-group">
+      <label>Nº Recepción</label>
+      <input type="text" value="{{ gasto.numero_recepcion }}" readonly style="background:var(--gray-100);cursor:default;font-family:var(--mono)">
+      <span class="form-hint">Número de registro interno (art. 64 RIVA). Se asigna automáticamente.</span>
+    </div>
+    <div class="form-group"></div>
+    {% endif %}
+
+    <!-- ── BLOQUE PROVEEDOR ── -->
+    <div class="form-group span2">
+      <label>Proveedor *</label>
+      <div style="display:flex;gap:0.5rem;align-items:center">
+        <select id="proveedorSelect" onchange="loadProveedor(this.value)" style="flex:1">
+          <option value="">— Escribe o selecciona un proveedor —</option>
+          {% for p in lista_proveedores %}
+          <option value="{{ p.id }}"
+            data-nif="{{ p.nif or '' }}"
+            data-tipo="{{ p.tipo }}"
+            {% if gasto and gasto.proveedor_id == p.id %}selected{% endif %}>
+            {{ p.nombre }}{% if p.nif %} · {{ p.nif }}{% endif %}{% if p.tipo == 'ue' %} 🇪🇺{% elif p.tipo == 'extraue' %} 🌍{% endif %}
+          </option>
+          {% endfor %}
+        </select>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="abrirModalProveedor()" title="Crear nuevo proveedor">+ Nuevo</button>
+      </div>
+      <input type="hidden" name="proveedor_id" id="proveedorIdInput"
+             value="{{ gasto.proveedor_id if gasto and gasto.proveedor_id else '' }}">
+    </div>
+
+    <div class="form-group" id="proveedorNombreGroup" style="display:{% if gasto and gasto.proveedor_id %}flex{% else %}none{% endif %}">
+      <label>Nombre proveedor</label>
+      <input type="text" name="proveedor" id="proveedorNombre"
+             value="{{ gasto.proveedor if gasto else '' }}" placeholder="Nombre del proveedor"
+             {% if gasto and gasto.proveedor_id %}readonly style="background:var(--gray-100)"{% endif %}>
+    </div>
+    <div class="form-group" id="proveedorNifGroup" style="display:{% if gasto and gasto.proveedor_id %}flex{% else %}none{% endif %}">
+      <label>NIF Proveedor</label>
+      <input type="text" name="nif_proveedor" id="proveedorNif"
+             value="{{ gasto.nif_proveedor if gasto else '' }}" placeholder="B12345678"
+             {% if gasto and gasto.proveedor_id %}readonly style="background:var(--gray-100)"{% endif %}>
+    </div>
+    <div class="form-group">
+      <label>Nº Factura proveedor</label>
+      <input type="text" name="numero_factura" value="{{ gasto.numero_factura if gasto else '' }}">
+    </div>
+    <div class="form-group">
+      <label>Fecha *</label>
+      <input type="date" name="fecha" value="{{ gasto.fecha if gasto else today }}" required>
+    </div>
+
+    <div class="form-group span2">
+      <label>Concepto *</label>
+      <input type="text" name="concepto" value="{{ gasto.concepto if gasto else '' }}" required placeholder="Descripción del gasto">
+    </div>
+
+    <div class="form-group span2">
+      <label>Categoría *</label>
+      <select name="categoria" id="catSelect" onchange="updateDeducibilidad()">
+        {% for val, label in categorias %}
+        <option value="{{ val }}" {% if gasto and gasto.categoria==val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label>Origen fiscal *</label>
+      <select name="origen_fiscal" id="origenFiscalSelect" onchange="updateTratamientoIva()">
+        {% for val, label in gasto_origenes %}
+        <option value="{{ val }}" {% if (gasto and gasto.origen_fiscal==val) or (not gasto and val=='interior') %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label>Tratamiento IVA *</label>
+      <select name="tratamiento_iva" id="tratamientoIvaSelect" data-selected="{{ gasto.tratamiento_iva if gasto else '' }}" onchange="calcTotals()">
+        {% for item in gasto_tratamientos %}
+        <option value="{{ item.value }}" data-origins="{{ item.origins|join(',') }}" {% if gasto and gasto.tratamiento_iva==item.value %}selected{% endif %}>{{ item.label }}</option>
+        {% endfor %}
+      </select>
+      <span class="form-hint">Define cómo debe entrar el gasto en el IVA: interior, UE con autorepercusión o importación.</span>
+    </div>
+
+    <div class="form-section-title">Importes</div>
+
+    <div class="form-group">
+      <label>Base imponible (€) *</label>
+      <input type="number" name="base_imponible" id="baseInput" step="0.01" min="0"
+             value="{{ gasto.base_imponible if gasto else '' }}" oninput="calcTotals()" required>
+    </div>
+    <div class="form-group">
+      <label>Tipo IVA (%)</label>
+      <select name="tipo_iva" id="tipoIvaSelect" onchange="calcTotals()">
+        <option value="21" {% if not gasto or gasto.tipo_iva==21 %}selected{% endif %}>21%</option>
+        <option value="10" {% if gasto and gasto.tipo_iva==10 %}selected{% endif %}>10%</option>
+        <option value="4" {% if gasto and gasto.tipo_iva==4 %}selected{% endif %}>4%</option>
+        <option value="0" {% if gasto and gasto.tipo_iva==0 %}selected{% endif %}>0% / Exento</option>
+      </select>
+    </div>
+
+    <div class="form-group" id="pctGroup" style="display:none">
+      <label>% Afectación a actividad</label>
+      <input type="number" name="pct_afectacion" id="pctInput" min="0" max="100" step="1"
+             value="{{ gasto.cuota_iva_deducible / gasto.cuota_iva * 100 | round | int if gasto and gasto.cuota_iva > 0 else 30 }}"
+             oninput="calcTotals()">
+      <span class="form-hint">Porcentaje de m² o uso profesional</span>
+    </div>
+
+    <div class="form-group">
+      <label>Deducible IRPF (%)</label>
+      <input type="number" name="deducible_irpf_pct" id="irpfPctInput" min="0" max="100" step="1"
+             value="{{ gasto.deducible_irpf_pct if gasto else 100 }}" oninput="calcTotals()">
+    </div>
+
+    <!-- Resumen -->
+    <div class="form-group span2">
+      <div id="resumen" style="background:var(--gray-100);border-radius:8px;padding:1rem;font-family:var(--mono);font-size:0.875rem;display:grid;grid-template-columns:repeat(4,1fr);gap:0.5rem;">
+        <div><span style="color:var(--gray-500);font-size:0.7rem;display:block">BASE</span><span id="rBase">0,00 €</span></div>
+        <div><span style="color:var(--gray-500);font-size:0.7rem;display:block">IVA TOTAL</span><span id="rIva">0,00 €</span></div>
+        <div><span style="color:var(--gray-500);font-size:0.7rem;display:block">IVA DEDUCIBLE</span><span id="rIvaDed" style="color:var(--blue)">0,00 €</span></div>
+        <div><span style="color:var(--gray-500);font-size:0.7rem;display:block">TOTAL FACTURA</span><span id="rTotal" style="font-weight:700">0,00 €</span></div>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>Es bien de inversión</label>
+      <select name="es_bien_inversion">
+        <option value="0" {% if not gasto or not gasto.es_bien_inversion %}selected{% endif %}>No (gasto corriente)</option>
+        <option value="1" {% if gasto and gasto.es_bien_inversion %}selected{% endif %}>Sí (base ≥ 3.005,06 €)</option>
+      </select>
+      <span class="form-hint">Si base ≥ 3.005,06 €, el IVA se regulariza 5 o 10 años</span>
+    </div>
+    <div class="form-group">
+      <label>Estado</label>
+      <select name="estado">
+        <option value="pendiente" {% if not gasto or gasto.estado=='pendiente' %}selected{% endif %}>Pendiente de pago</option>
+        <option value="pagado" {% if gasto and gasto.estado=='pagado' %}selected{% endif %}>Pagado</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Fecha de pago</label>
+      <input type="date" name="fecha_pago" value="{{ gasto.fecha_pago or '' }}">
+    </div>
+
+    <div class="form-group span2">
+      <label>Notas</label>
+      <textarea name="notas" rows="2">{{ gasto.notas or '' }}</textarea>
+    </div>
+
+    <div class="form-group span2">
+      <label>Factura / Documento adjunto</label>
+      <input type="file" name="adjunto" accept=".pdf,.png,.jpg,.jpeg">
+      {% if gasto and gasto.adjunto_nombre %}
+      <span class="form-hint">
+        Archivo actual:
+        <a href="{{ url_for('static', filename=gasto.adjunto_path) }}" target="_blank">{{ gasto.adjunto_nombre }}</a>
+        — subir otro archivo lo reemplazará.
+      </span>
+      {% else %}
+      <span class="form-hint">PDF, PNG o JPG. Opcional.</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <div style="margin-top:1.5rem;display:flex;gap:0.75rem">
+    <button type="submit" class="btn btn-primary">
+      {% if gasto %}💾 Guardar cambios{% else %}✅ Registrar gasto{% endif %}
+    </button>
+    <a href="{{ url_for('gastos') }}" class="btn btn-ghost">Cancelar</a>
+  </div>
+</div>
+</form>
+
+<!-- Hint boxes por categoría -->
+<div id="hint-box" style="margin-top:1rem;max-width:800px"></div>
+
+<!-- ── MODAL NUEVO PROVEEDOR ── -->
+<div id="modalProveedor" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:1000;align-items:center;justify-content:center">
+  <div style="background:#fff;border-radius:12px;padding:2rem;width:100%;max-width:480px;box-shadow:0 20px 60px rgba(0,0,0,0.4)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.5rem">
+      <h3 style="margin:0;font-size:1.1rem">Nuevo proveedor</h3>
+      <button type="button" onclick="cerrarModalProveedor()" style="background:none;border:none;cursor:pointer;font-size:1.25rem;color:var(--gray-500)">✕</button>
+    </div>
+    <div id="modalProveedorError" class="alert alert-danger" style="display:none;margin-bottom:1rem"></div>
+    <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:1rem">
+      <div class="form-group span2">
+        <label>Nombre / Razón social *</label>
+        <input type="text" id="mpNombre" placeholder="Ej: Amazon Web Services" style="width:100%">
+      </div>
+      <div class="form-group">
+        <label>NIF / CIF *</label>
+        <input type="text" id="mpNif" placeholder="B12345678" style="width:100%" required>
+      </div>
+      <div class="form-group">
+        <label>Tipo</label>
+        <select id="mpTipo" onchange="toggleMpNifIva()" style="width:100%">
+          <option value="nacional">🇪🇸 Nacional</option>
+          <option value="ue">🇪🇺 Intracomunitario UE</option>
+          <option value="extraue">🌍 Extra-UE</option>
+        </select>
+      </div>
+      <div class="form-group span2" id="mpNifIvaGroup" style="display:none">
+        <label>NIF-IVA (con prefijo país, ej: DE123456789)</label>
+        <input type="text" id="mpNifIva" placeholder="DE123456789" style="width:100%">
+      </div>
+    </div>
+    <div style="display:flex;gap:0.75rem;margin-top:1.5rem">
+      <button type="button" id="mpGuardarBtn" onclick="guardarNuevoProveedor()" class="btn btn-primary">✅ Crear proveedor</button>
+      <button type="button" onclick="cerrarModalProveedor()" class="btn btn-ghost">Cancelar</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const TRATAMIENTO_DEFAULTS = {
+  interior: 'interior_deducible',
+  ue: 'intracom_autorepercusion',
+  importacion: 'importacion_deducible',
+  sin_iva: 'sin_iva_exento',
+};
+
+const HINTS = {
+  vehiculo: '🚗 <b>Vehículo:</b> IVA deducible al 50% salvo actividades de transporte (100%). IRPF: solo deducible si uso exclusivo profesional.',
+  suministros_hogar: '🏠 <b>Suministros hogar:</b> IVA e IRPF deducibles en proporción de m² afectos a actividad sobre total. Indica el % de afectación.',
+  ss: '📋 <b>Cuota SS:</b> No lleva IVA. 100% deducible en IRPF.',
+  seguro: '🛡️ <b>Seguros:</b> Exentos de IVA. Seguro de salud deducible hasta 500 €/persona/año.',
+  financieros: '🏦 <b>Gastos financieros:</b> Exentos de IVA. Deducibles en IRPF si el préstamo es para la actividad.',
+  dietas: '🍽️ <b>Dietas:</b> Requieren pago electrónico, establecimiento hostelero y municipio distinto. Límite 26,67 €/día (España sin pernocta).',
+  intracomunitario: '🇪🇺 <b>Compra intracomunitaria:</b> usa origen fiscal UE y autorepercusión para que el 303/390 reflejen bien la operación.',
+};
+
+function updateTratamientoIva() {
+  const origen = document.getElementById('origenFiscalSelect').value;
+  const select = document.getElementById('tratamientoIvaSelect');
+  const current = select.value || select.dataset.selected;
+  Array.from(select.options).forEach((opt) => {
+    const origins = (opt.dataset.origins || '').split(',');
+    opt.hidden = origins.indexOf(origen) === -1;
+  });
+  const visibleOptions = Array.from(select.options).filter((opt) => !opt.hidden);
+  if (!visibleOptions.some((opt) => opt.value === current)) {
+    select.value = TRATAMIENTO_DEFAULTS[origen] || visibleOptions[0]?.value || '';
+  } else {
+    select.value = current;
+  }
+  select.dataset.selected = select.value;
+  calcTotals();
+}
+
+function updateDeducibilidad() {
+  const cat = document.getElementById('catSelect').value;
+  const pctGroup = document.getElementById('pctGroup');
+  const irpfInput = document.getElementById('irpfPctInput');
+  const hintBox = document.getElementById('hint-box');
+  const origenSelect = document.getElementById('origenFiscalSelect');
+
+  // Reset
+  pctGroup.style.display = 'none';
+  irpfInput.value = 100;
+  hintBox.innerHTML = '';
+
+  if(cat === 'vehiculo') {
+    irpfInput.value = 0;
+  } else if(cat === 'suministros_hogar') {
+    pctGroup.style.display = 'flex';
+    irpfInput.value = 30;
+  } else if(cat === 'ss') {
+    document.getElementById('tipoIvaSelect').value = '0';
+    irpfInput.value = 100;
+  } else if(cat === 'seguro' || cat === 'financieros') {
+    document.getElementById('tipoIvaSelect').value = '0';
+    irpfInput.value = 100;
+  }
+  if(cat === 'intracomunitario') {
+    origenSelect.value = 'ue';
+  } else if(cat === 'ss' || cat === 'seguro' || cat === 'financieros') {
+    origenSelect.value = 'sin_iva';
+  }
+
+  if(HINTS[cat]) {
+    hintBox.innerHTML = `<div class="alert alert-info">${HINTS[cat]}</div>`;
+  }
+  updateTratamientoIva();
+  calcTotals();
+}
+
+function calcTotals() {
+  const base = parseFloat(document.getElementById('baseInput').value) || 0;
+  const cat = document.getElementById('catSelect').value;
+  const origen = document.getElementById('origenFiscalSelect').value;
+  const tratamiento = document.getElementById('tratamientoIvaSelect').value;
+  let ivaRate = parseFloat(document.getElementById('tipoIvaSelect').value) || 0;
+  if(cat === 'ss' || cat === 'seguro' || cat === 'financieros' || tratamiento === 'sin_iva_exento' || origen === 'sin_iva') {
+    ivaRate = 0;
+    document.getElementById('tipoIvaSelect').value = '0';
+  }
+  const cuotaIva = Math.round(base * ivaRate) / 100;
+  let ivaDedPct = 100;
+  if(cat === 'vehiculo') ivaDedPct = 50;
+  else if(cat === 'suministros_hogar') ivaDedPct = parseFloat(document.getElementById('pctInput')?.value) || 30;
+  else if(cat === 'ss' || cat === 'seguro' || cat === 'financieros') ivaDedPct = 0;
+  let ivaDed = Math.round(cuotaIva * ivaDedPct) / 100;
+  if(tratamiento === 'interior_no_deducible' || tratamiento === 'sin_iva_exento') ivaDed = 0;
+  const total = base + cuotaIva;
+  const fmt = v => v.toLocaleString('es-ES', {minimumFractionDigits:2, maximumFractionDigits:2}) + ' €';
+  document.getElementById('rBase').textContent = fmt(base);
+  document.getElementById('rIva').textContent = fmt(cuotaIva);
+  document.getElementById('rIvaDed').textContent = fmt(ivaDed);
+  document.getElementById('rTotal').textContent = fmt(total);
+}
+
+updateTratamientoIva();
+updateDeducibilidad();
+{% if gasto %}calcTotals();{% endif %}
+
+// ── PROVEEDOR ──────────────────────────────────────────────────────────────
+
+function loadProveedor(id) {
+  const hiddenInput = document.getElementById('proveedorIdInput');
+  const nombreInput = document.getElementById('proveedorNombre');
+  const nifInput    = document.getElementById('proveedorNif');
+  if (!id) {
+    hiddenInput.value = '';
+    setProveedorInputs(nombreInput, nifInput, false, '', '');
+    return;
+  }
+  // Usar data-attributes del option para no hacer fetch (más rápido)
+  const sel = document.getElementById('proveedorSelect');
+  const opt = sel.options[sel.selectedIndex];
+  const nombre = opt.text.split(' · ')[0].replace(/ 🇪🇺| 🌍/g, '').trim();
+  const nif    = opt.dataset.nif || '';
+  const tipo   = opt.dataset.tipo || 'nacional';
+  hiddenInput.value = id;
+  setProveedorInputs(nombreInput, nifInput, true, nombre, nif);
+  // Sugerir origen fiscal
+  if (tipo === 'ue') {
+    document.getElementById('origenFiscalSelect').value = 'ue';
+    updateTratamientoIva();
+  } else if (tipo === 'extraue') {
+    document.getElementById('origenFiscalSelect').value = 'importacion';
+    updateTratamientoIva();
+  }
+}
+
+function setProveedorInputs(nombreInput, nifInput, locked, nombre, nif) {
+  nombreInput.value    = nombre;
+  nifInput.value       = nif;
+  nombreInput.readOnly = locked;
+  nifInput.readOnly    = locked;
+  const bg = locked ? 'var(--gray-100)' : '';
+  nombreInput.style.background = bg;
+  nifInput.style.background    = bg;
+  const display = locked ? 'flex' : 'none';
+  document.getElementById('proveedorNombreGroup').style.display = display;
+  document.getElementById('proveedorNifGroup').style.display    = display;
+}
+
+// Modal nuevo proveedor
+function abrirModalProveedor() {
+  document.getElementById('mpNombre').value = '';
+  document.getElementById('mpNif').value    = '';
+  document.getElementById('mpTipo').value   = 'nacional';
+  document.getElementById('mpNifIvaGroup').style.display = 'none';
+  document.getElementById('modalProveedorError').style.display = 'none';
+  const modal = document.getElementById('modalProveedor');
+  modal.style.display = 'flex';
+  setTimeout(() => document.getElementById('mpNombre').focus(), 50);
+}
+
+function cerrarModalProveedor() {
+  document.getElementById('modalProveedor').style.display = 'none';
+}
+
+function toggleMpNifIva() {
+  const t = document.getElementById('mpTipo').value;
+  document.getElementById('mpNifIvaGroup').style.display = t === 'ue' ? 'block' : 'none';
+}
+
+async function guardarNuevoProveedor() {
+  const nombre = document.getElementById('mpNombre').value.trim();
+  const nif    = document.getElementById('mpNif').value.trim();
+  const errEl  = document.getElementById('modalProveedorError');
+  if (!nombre) {
+    errEl.textContent = 'El nombre es obligatorio.';
+    errEl.style.display = 'block';
+    return;
+  }
+  if (!nif) {
+    errEl.textContent = 'El NIF / CIF es obligatorio.';
+    errEl.style.display = 'block';
+    return;
+  }
+  const btn = document.getElementById('mpGuardarBtn');
+  btn.disabled = true;
+  btn.textContent = 'Guardando…';
+  errEl.style.display = 'none';
+  try {
+    const res = await fetch('/api/proveedores/nuevo', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        nombre,
+        nif:     document.getElementById('mpNif').value.trim(),
+        tipo:    document.getElementById('mpTipo').value,
+        nif_iva: document.getElementById('mpNifIva')?.value.trim() || '',
+        pais:    'España',
+      })
+    });
+    const p = await res.json();
+    if (!res.ok) {
+      errEl.textContent = p.error || 'Error al crear el proveedor.';
+      errEl.style.display = 'block';
+      return;
+    }
+    // Añadir al select y seleccionar
+    const sel = document.getElementById('proveedorSelect');
+    const opt = document.createElement('option');
+    opt.value        = p.id;
+    opt.dataset.nif  = p.nif || '';
+    opt.dataset.tipo = p.tipo || 'nacional';
+    opt.text = p.nombre + (p.nif ? ' · ' + p.nif : '')
+               + (p.tipo === 'ue' ? ' 🇪🇺' : p.tipo === 'extraue' ? ' 🌍' : '');
+    sel.appendChild(opt);
+    sel.value = p.id;
+    loadProveedor(p.id);
+    cerrarModalProveedor();
+  } catch(e) {
+    errEl.textContent = 'Error de conexión.';
+    errEl.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '✅ Crear proveedor';
+  }
+}
+
+// Cerrar modal con Escape
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') cerrarModalProveedor();
+});
+
+// Proveedor obligatorio al enviar
+document.getElementById('gastoForm').addEventListener('submit', function(e) {
+  const provId = document.getElementById('proveedorIdInput').value;
+  if (!provId) {
+    e.preventDefault();
+    document.getElementById('proveedorSelect').focus();
+    const sel = document.getElementById('proveedorSelect');
+    sel.style.outline = '2px solid var(--danger, #e63946)';
+    setTimeout(() => sel.style.outline = '', 2500);
+    alert('Debes seleccionar un proveedor antes de guardar el gasto.');
+  }
+});
+
+// Inicializar si hay proveedor seleccionado al editar
+const _selProv = document.getElementById('proveedorSelect');
+if (_selProv && _selProv.value) loadProveedor(_selProv.value);
+</script>
+{% endblock %}

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Plantillas de gasto recurrente{% endblock %}
+{% block page_title %}Plantillas — Gastos recurrentes{% endblock %}
+{% block topbar_actions %}
+  <a href="{{ url_for('gastos') }}" class="btn btn-ghost btn-sm">← Gastos</a>
+  <a href="{{ url_for('plantilla_nueva') }}" class="btn btn-primary btn-sm">+ Nueva plantilla</a>
+{% endblock %}
+
+{% block content %}
+<div class="alert alert-info" style="margin-bottom:1rem;font-size:0.85rem">
+  🔁 Define aquí tus gastos fijos (cuota RETA, alquiler, hosting, suscripciones...) y cada mes, trimestre o año te avisaremos para que los registres con un solo clic — sin tener que rellenar el formulario desde cero.
+</div>
+
+<div class="table-card">
+  <div class="table-card-header"><h3>{{ plantillas|length }} plantilla(s)</h3></div>
+  {% if plantillas %}
+  <table>
+    <thead>
+      <tr>
+        <th>Concepto</th><th>Proveedor</th><th>Categoría</th>
+        <th class="text-right">Base</th><th class="text-right">IVA</th>
+        <th>Periodicidad</th><th>Estado</th><th>Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for p in plantillas %}
+    <tr {% if not p.activa %}style="opacity:0.5"{% endif %}>
+      <td><strong>{{ p.concepto }}</strong></td>
+      <td>{{ p.prov_nombre or p.proveedor }}</td>
+      <td><span class="badge badge-gray" style="font-size:0.65rem">{{ cat_map.get(p.categoria, p.categoria) }}</span></td>
+      <td class="amount">{{ "%.2f"|format(p.base_imponible) }} €</td>
+      <td class="amount">{{ "%.0f"|format(p.tipo_iva) }}%</td>
+      <td>
+        {% if p.periodicidad == 'mensual' %}<span class="badge badge-blue">Mensual</span>
+        {% elif p.periodicidad == 'trimestral' %}<span class="badge badge-yellow">Trimestral</span>
+        {% else %}<span class="badge badge-green">Anual</span>{% endif %}
+      </td>
+      <td>
+        {% if p.activa %}<span class="badge badge-green">Activa</span>
+        {% else %}<span class="badge badge-gray">Inactiva</span>{% endif %}
+      </td>
+      <td>
+        <div class="action-buttons">
+          <a href="{{ url_for('plantilla_editar', tid=p.id) }}" class="btn btn-ghost btn-sm">✏️</a>
+          <form method="post" action="{{ url_for('plantilla_eliminar', tid=p.id) }}" style="display:inline"
+                onsubmit="return confirm('¿Eliminar esta plantilla?')">
+            <button type="submit" class="btn btn-ghost btn-sm" style="color:var(--accent)">🗑</button>
+          </form>
+        </div>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state" style="padding:3rem">
+    <p style="color:var(--gray-500)">No hay plantillas. <a href="{{ url_for('plantilla_nueva') }}">Crea la primera →</a></p>
+    <p style="font-size:0.8rem;color:var(--gray-400);margin-top:0.5rem">Ejemplos: Cuota RETA, Alquiler oficina, Hosting, Seguro...</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}OpenAutonomo{% endblock %} — {{ cfg.nombre or 'Mi Empresa' }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-text"><span class="logo-accent">●</span> {{ cfg.nombre or 'Mi Empresa' }}</div>
+    <div class="logo-sub">OpenAutonomo</div>
+  </div>
+  <nav class="sidebar-nav" id="sidebarNav">
+
+    {# ── General ── #}
+    {% set g_general = request.endpoint == 'dashboard' %}
+    <div class="nav-group">
+      <button class="nav-group-header {% if g_general %}open{% endif %}" data-group="general" onclick="toggleGroup(this)">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        General
+        <svg class="nav-group-arrow" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="9,18 15,12 9,6"/></svg>
+      </button>
+      <div class="nav-group-items {% if g_general %}open{% endif %}">
+        <a href="{{ url_for('dashboard') }}" class="nav-item {% if request.endpoint=='dashboard' %}active{% endif %}">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9,22 9,12 15,12 15,22"/></svg>
+          Dashboard
+        </a>
+      </div>
+    </div>
+
+    {# ── Facturación ── #}
+    {% set g_fact = 'factura' in (request.endpoint or '') or 'presupuesto' in (request.endpoint or '') or 'gasto' in (request.endpoint or '') or 'cliente' in (request.endpoint or '') or 'proveedor' in (request.endpoint or '') %}
+    <div class="nav-group">
+      <button class="nav-group-header {% if g_fact %}open{% endif %}" data-group="facturacion" onclick="toggleGroup(this)">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/></svg>
+        Facturación
+        <svg class="nav-group-arrow" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="9,18 15,12 9,6"/></svg>
+      </button>
+      <div class="nav-group-items {% if g_fact %}open{% endif %}">
+        <a href="{{ url_for('facturas') }}" class="nav-item {% if 'factura' in (request.endpoint or '') and 'presupuesto' not in (request.endpoint or '') %}active{% endif %}">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          Facturas
+        </a>
+        <a href="{{ url_for('presupuestos') }}" class="nav-item {% if 'presupuesto' in (request.endpoint or '') %}active{% endif %}">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="8" y1="9" x2="10" y2="9"/></svg>
+          Presupuestos
+        </a>
+        <a href="{{ url_for('gastos') }}" class="nav-item {% if 'gasto' in (request.endpoint or '') %}active{% endif %}">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+          Gastos recibidos
+        </a>
+        <a href="{{ url_for('clientes') }}" class="nav-item {% if 'cliente' in (request.endpoint or '') %}active{% endif %}">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          Clientes
+        </a>
+        <a href="{{ url_for('proveedores') }}" class="nav-item {% if 'proveedor' in (request.endpoint or '') %}active{% endif %}">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><line x1="12" y1="12" x2="12" y2="16"/><line x1="10" y1="14" x2="14" y2="14"/></svg>
+          Proveedores
+        </a>
+      </div>
+    </div>
+
+    {# ── Fiscalidad ── #}
+    {% set g_fiscal = 'reta' in (request.endpoint or '') or 'calendario' in (request.endpoint or '') or 'informe' in (request.endpoint or '') or 'libros' in (request.endpoint or '') or 'amortizacion' in (request.endpoint or '') or '347' in (request.endpoint or '') %}
+    <div class="nav-group">
+      <button class="nav-group-header {% if g_fiscal %}open{% endif %}" data-group="fiscal" onclick="toggleGroup(this)">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        Fiscalidad
+        <svg class="nav-group-arrow" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="9,18 15,12 9,6"/></svg>
+      </button>
+      <div class="nav-group-items {% if g_fiscal %}open{% endif %}">
+        <a href="{{ url_for('reta') }}" class="nav-item {% if 'reta' in (request.endpoint or '') %}active{% endif %}">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20A10 10 0 0 0 12 2z"/><path d="M12 8v4l3 3"/></svg>
+          RETA / Seg. Social
+        </a>
+        <a href="{{ url_for('calendario_fiscal') }}" class="nav-item {% if request.endpoint in ('calendario_fiscal','calendario_fiscal_obligacion') %}active{% endif %}">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          Calendario Fiscal
+        </a>
+        <a href="{{ url_for('informes') }}" class="nav-item {% if request.endpoint in ('informes','informes_pagos_irpf','informes_ajustes_130','informe_excel','informe_csv') %}active{% endif %}">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
+          Informes fiscales
+        </a>
+        {% if has_endpoint('libros_registro') %}
+        <a href="{{ url_for('libros_registro') }}" class="nav-item {% if 'libros' in (request.endpoint or '') %}active{% endif %}">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          Libros Registro
+        </a>
+        {% endif %}
+        <a href="{{ url_for('amortizaciones') }}" class="nav-item {% if 'amortizacion' in (request.endpoint or '') %}active{% endif %}">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 3h18v18H3z"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
+          Amortizaciones
+        </a>
+        {% if has_endpoint('modelo_347') %}
+        <a href="{{ url_for('modelo_347') }}" class="nav-item {% if request.endpoint == 'modelo_347' %}active{% endif %}">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          Mod. 347
+        </a>
+        {% endif %}
+      </div>
+    </div>
+
+    {# ── Configuración ── #}
+    {% set g_cfg = request.endpoint in ('configuracion','setup_negocio') %}
+    <div class="nav-group">
+      <button class="nav-group-header {% if g_cfg %}open{% endif %}" data-group="configuracion" onclick="toggleGroup(this)">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Configuración
+        {% if business_setup_incomplete %}
+        <span class="nav-pill nav-pill-warning" style="margin-left:0.35rem">!</span>
+        {% endif %}
+        <svg class="nav-group-arrow" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="9,18 15,12 9,6"/></svg>
+      </button>
+      <div class="nav-group-items {% if g_cfg %}open{% endif %}">
+        <a href="{{ url_for('configuracion') }}" class="nav-item {% if request.endpoint=='configuracion' %}active{% endif %}">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14"/></svg>
+          Mi empresa
+          {% if business_setup_incomplete %}
+          <span class="nav-pill nav-pill-warning">Incompleta</span>
+          {% endif %}
+        </a>
+      </div>
+    </div>
+
+  </nav>
+
+  <script>
+  function toggleGroup(btn) {
+    const items = btn.nextElementSibling;
+    const isOpen = items.classList.contains('open');
+    btn.classList.toggle('open', !isOpen);
+    items.classList.toggle('open', !isOpen);
+    // persist state
+    try { localStorage.setItem('nav_' + btn.dataset.group, !isOpen ? '1' : '0'); } catch(e) {}
+  }
+  // restore persisted state on load (skip groups already open via server-side active detection)
+  document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.nav-group-header').forEach(function(btn) {
+      const key = 'nav_' + btn.dataset.group;
+      try {
+        const saved = localStorage.getItem(key);
+        if (saved === '1' && !btn.classList.contains('open')) {
+          btn.classList.add('open');
+          btn.nextElementSibling.classList.add('open');
+        } else if (saved === '0' && btn.classList.contains('open') && !btn.nextElementSibling.querySelector('.active')) {
+          btn.classList.remove('open');
+          btn.nextElementSibling.classList.remove('open');
+        }
+      } catch(e) {}
+    });
+  });
+  </script>
+  <div class="sidebar-footer">
+    <a href="/manual" target="_blank" style="display:flex;align-items:center;gap:6px;color:var(--gray-500);font-size:0.78rem;text-decoration:none;margin-bottom:0.5rem" title="Abrir documentación">
+      <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+      Manual de uso
+    </a>
+    OpenAutonomo · España 🇪🇸
+  </div>
+</aside>
+
+<!-- MAIN -->
+<div class="main">
+  <header class="topbar">
+    <span class="topbar-title">{% block page_title %}{% endblock %}</span>
+    <div class="topbar-actions">{% block topbar_actions %}{% endblock %}</div>
+  </header>
+  <main class="content">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flash-messages">
+          {% for cat, msg in messages %}
+            <div class="flash flash-{{ cat }}">{{ msg }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+    {% if business_setup_incomplete and business_setup_skipped %}
+      <div class="alert alert-warning" style="margin-bottom:1rem">
+        <strong>Faltan datos del negocio:</strong>
+        completa en <a href="{{ url_for('setup_negocio') }}">configuración inicial</a> o en <a href="{{ url_for('configuracion') }}">Configuración</a>
+        los campos necesarios para poder emitir facturas: {{ business_setup_missing_fields|join(', ') }}.
+      </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+
+<script>
+function confirmDelete(form) {
+  const message = form.dataset.confirm || '¿Seguro que quieres eliminar este registro?';
+  if(confirm(message)) form.submit();
+}
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

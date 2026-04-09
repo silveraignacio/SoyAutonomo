@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Facturas{% endblock %}
+{% block page_title %}Facturas{% endblock %}
+{% block topbar_actions %}
+  <a href="{{ url_for('factura_nueva') }}" class="btn btn-primary btn-sm">+ Nueva factura</a>
+{% endblock %}
+
+{% block content %}
+<div class="filter-row">
+  <label style="font-weight:600;font-size:0.85rem">Año:</label>
+  {% for y in years %}
+  <a href="?year={{ y }}" class="btn btn-sm {% if y|int == selected_year %}btn-secondary{% else %}btn-ghost{% endif %}">{{ y }}</a>
+  {% endfor %}
+  {% if not years %}
+  <a href="?year={{ selected_year }}" class="btn btn-sm btn-secondary">{{ selected_year }}</a>
+  {% endif %}
+  <div style="margin-left:auto;display:flex;gap:0.5rem">
+    <a href="{{ url_for('informe_csv', year=selected_year, tipo='facturas') }}" class="btn btn-ghost btn-sm">⬇ CSV</a>
+    <a href="{{ url_for('informes', year=selected_year) }}" class="btn btn-ghost btn-sm">📊 Informe trimestral</a>
+  </div>
+</div>
+
+<div class="table-card">
+  <div class="table-card-header">
+    <h3>{{ facturas|length }} facturas · {{ selected_year }}</h3>
+    <span style="font-size:0.8rem;color:var(--gray-500)">
+      Total: <strong>{{ "%.2f"|format(facturas|sum(attribute='total')) }} €</strong> |
+      IVA repercutido: <strong>{{ "%.2f"|format(facturas|sum(attribute='cuota_iva')) }} €</strong>
+    </span>
+  </div>
+  {% if facturas %}
+  <table>
+    <thead>
+      <tr>
+        <th>Número</th><th>Fecha</th><th>Cliente</th><th>Concepto</th>
+        <th>Vto.</th><th>Líneas</th><th class="text-right">Base</th><th>IVA</th><th class="text-right">Total</th>
+        <th class="text-right">Cobrado</th><th class="text-right">Pendiente</th>
+        <th>Tipo op.</th><th>Estado</th><th>Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for f in facturas %}
+    <tr>
+      <td class="mono"><a href="{{ url_for('factura_detalle', fid=f.id) }}">{{ f.numero }}</a></td>
+      <td>{{ f.fecha }}</td>
+      <td>{{ f.cliente_nombre or '—' }}</td>
+      <td>
+        {{ f.concepto[:35] }}{% if f.concepto|length > 35 %}…{% endif %}
+        {% if f.serie == 'R' and f.factura_rectificada_numero %}
+        <div class="form-hint">Rectifica {{ f.factura_rectificada_numero }}</div>
+        {% endif %}
+      </td>
+      <td>{{ f.fecha_vencimiento or '—' }}</td>
+      <td class="mono">{{ f.lineas_count }}</td>
+      <td class="amount">{{ "%.2f"|format(f.base_imponible) }}</td>
+      <td class="mono" style="font-size:0.8rem">{{ f.iva_resumen }}</td>
+      <td class="amount"><strong>{{ "%.2f"|format(f.total) }} €</strong></td>
+      <td class="amount">{{ "%.2f"|format(f.cobrado_total) }} €</td>
+      <td class="amount {% if f.pendiente_total > 0 and f.estado_real != 'anulada' %}neg{% else %}pos{% endif %}">{{ "%.2f"|format(f.pendiente_total) }} €</td>
+      <td>
+        {% if f.tipo_operacion == 'ue' %}<span class="badge badge-blue">UE</span>
+        {% elif f.tipo_operacion == 'extraue' %}<span class="badge badge-gray">Extra-UE</span>
+        {% else %}<span class="badge badge-green">Nacional</span>{% endif %}
+      </td>
+      <td>
+        {% if f.estado_real == 'cobrada' %}<span class="badge badge-green">Cobrada</span>
+        {% elif f.estado_real == 'parcial' %}<span class="badge badge-blue">Parcial</span>
+        {% elif f.estado_real == 'vencida' %}<span class="badge badge-red">Vencida</span>
+        {% elif f.estado_real == 'anulada' %}<span class="badge badge-gray">Anulada</span>
+        {% else %}<span class="badge badge-yellow">Emitida</span>{% endif %}
+      </td>
+      <td>
+        <div class="action-buttons">
+          <a href="{{ url_for('factura_detalle', fid=f.id) }}" class="btn btn-ghost btn-sm" title="Ver detalle">👁</a>
+          <a href="{{ url_for('factura_pdf', fid=f.id) }}" class="btn btn-ghost btn-sm" title="Descargar PDF">📄</a>
+          <a href="{{ url_for('factura_editar', fid=f.id) }}" class="btn btn-ghost btn-sm">✏️</a>
+          {% if f.puede_rectificar %}
+          <a href="{{ url_for('factura_rectificativa_nueva', fid=f.id) }}" class="btn btn-ghost btn-sm" title="Crear rectificativa">↺</a>
+          {% endif %}
+          <form method="post" action="{{ url_for('factura_anular', fid=f.id) }}" style="display:inline" data-confirm="¿Seguro que quieres anular esta factura?">
+            <button type="button" onclick="confirmDelete(this.form)" class="btn btn-ghost btn-sm" style="color:var(--accent)" title="Anular factura">
+              {% if f.estado_real == 'anulada' %}⊘{% else %}⛔{% endif %}
+            </button>
+          </form>
+        </div>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">
+    <svg width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
+    <p>No hay facturas para {{ selected_year }}. <a href="{{ url_for('factura_nueva') }}">Crea la primera</a></p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,246 @@
+{% extends "base.html" %}
+{% block title %}Factura {{ factura.numero }}{% endblock %}
+{% block page_title %}Factura {{ factura.numero }}{% endblock %}
+{% block topbar_actions %}
+  {% if factura.puede_rectificar %}
+  <a href="{{ url_for('factura_rectificativa_nueva', fid=factura.id) }}" class="btn btn-ghost btn-sm">↺ Rectificativa</a>
+  {% endif %}
+  <a href="{{ url_for('factura_pdf', fid=factura.id) }}" class="btn btn-ghost btn-sm">📄 PDF</a>
+  <a href="{{ url_for('factura_editar', fid=factura.id) }}" class="btn btn-ghost btn-sm">✏️ Editar</a>
+  <a href="{{ url_for('facturas') }}" class="btn btn-ghost btn-sm">← Volver</a>
+{% endblock %}
+
+{% block content %}
+<div class="alert {% if factura.estado_real == 'anulada' %}alert-warning{% elif factura.estado_real == 'vencida' %}alert-warning{% elif factura.estado_real == 'parcial' %}alert-info{% else %}alert-success{% endif %}" style="margin-bottom:1.25rem">
+  <strong>Estado:</strong>
+  {% if factura.estado_real == 'cobrada' %}<span class="badge badge-green">Cobrada</span>
+  {% elif factura.estado_real == 'parcial' %}<span class="badge badge-blue">Parcial</span>
+  {% elif factura.estado_real == 'vencida' %}<span class="badge badge-red">Vencida</span>
+  {% elif factura.estado_real == 'anulada' %}<span class="badge badge-gray">Anulada</span>
+  {% else %}<span class="badge badge-yellow">Emitida</span>{% endif %}
+  <span>Consulta completa de la factura sin descargar el PDF.</span>
+</div>
+
+{% if factura.factura_rectificada_id %}
+<div class="alert alert-warning" style="margin-bottom:1.25rem">
+  <strong>Rectificativa:</strong>
+  esta factura rectifica <a href="{{ url_for('factura_detalle', fid=factura.factura_rectificada_id) }}" class="mono">{{ factura.factura_rectificada_numero or ('#' ~ factura.factura_rectificada_id) }}</a>.
+</div>
+{% endif %}
+
+{% if factura.rectificativas_asociadas %}
+<div class="alert alert-info" style="margin-bottom:1.25rem">
+  <strong>Rectificativa asociada:</strong>
+  {% for r in factura.rectificativas_asociadas %}
+  <a href="{{ url_for('factura_detalle', fid=r.id) }}" class="mono">{{ r.numero }}</a>{% if not loop.last %}, {% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="two-col">
+  <div class="table-card">
+    <div class="table-card-header">
+      <h3>Datos de factura</h3>
+    </div>
+    <table>
+      <tbody>
+        <tr><td>Número</td><td class="mono">{{ factura.numero }}</td></tr>
+        <tr><td>Serie</td><td>{{ factura.serie }}</td></tr>
+        <tr><td>Fecha</td><td>{{ factura.fecha }}</td></tr>
+        <tr><td>Fecha operación</td><td>{{ factura.fecha_operacion or '—' }}</td></tr>
+        <tr><td>Vencimiento</td><td>{{ factura.fecha_vencimiento or '—' }}</td></tr>
+        <tr><td>Tipo operación</td><td>{{ factura.tipo_operacion|upper }}</td></tr>
+        <tr><td>Clasificación fiscal</td><td>{{ factura.clasificacion_fiscal or '—' }}</td></tr>
+        <tr><td>Concepto</td><td>{{ factura.concepto or '—' }}</td></tr>
+        {% if factura.motivo_rectificacion %}
+        <tr><td>Motivo rectificación</td><td>{{ factura.motivo_rectificacion }}</td></tr>
+        {% endif %}
+        {% if factura.tipo_rectificativa %}
+        <tr><td>Tipo rectificativa</td><td>{{ factura.tipo_rectificativa }}</td></tr>
+        {% endif %}
+        {% if factura.metodo_rectificacion %}
+        <tr><td>Método rectificación</td><td>{{ factura.metodo_rectificacion|capitalize }}</td></tr>
+        {% endif %}
+        <tr><td>Notas</td><td>{{ factura.notas or '—' }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="table-card">
+    <div class="table-card-header">
+      <h3>Cliente y cobro</h3>
+    </div>
+    <table>
+      <tbody>
+        <tr><td>Cliente</td><td>{{ factura.cliente_nombre or '—' }}</td></tr>
+        <tr><td>NIF</td><td>{{ factura.cliente_nif or '—' }}</td></tr>
+        <tr><td>Dirección</td><td>{{ factura.cliente_direccion or '—' }}</td></tr>
+        <tr><td>Ciudad</td><td>{{ ((factura.cliente_cp or '') ~ ' ' ~ (factura.cliente_ciudad or ''))|trim or '—' }}</td></tr>
+        <tr><td>País</td><td>{{ factura.cliente_pais or '—' }}</td></tr>
+        <tr><td>Email</td><td>{{ factura.cliente_email or '—' }}</td></tr>
+        <tr><td>Cobrado</td><td class="amount">{{ "%.2f"|format(factura.cobrado_total) }} €</td></tr>
+        <tr><td>Pendiente</td><td class="amount">{{ "%.2f"|format(factura.pendiente_total) }} €</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="table-card">
+  <div class="table-card-header">
+    <h3>Líneas de factura</h3>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Descripción</th>
+        <th class="text-right">Cantidad</th>
+        <th class="text-right">Precio/u.</th>
+        <th class="text-right">Base</th>
+        <th class="text-right">IVA %</th>
+        <th class="text-right">IVA</th>
+        <th class="text-right">Total línea</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for linea in factura.lineas %}
+      <tr>
+        <td>{{ linea.descripcion }}</td>
+        <td class="amount">{{ "%.2f"|format(linea.cantidad) }}</td>
+        <td class="amount">{{ "%.2f"|format(linea.precio_unitario) }} €</td>
+        <td class="amount">{{ "%.2f"|format(linea.base_imponible) }} €</td>
+        <td class="amount">{{ "%.2f"|format(linea.tipo_iva) }}%</td>
+        <td class="amount">{{ "%.2f"|format(linea.cuota_iva) }} €</td>
+        <td class="amount">{{ "%.2f"|format(linea.total) }} €</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="invoice-summary" style="margin-top:1.25rem">
+  <div class="invoice-summary-row">
+    <span>Base imponible</span>
+    <strong>{{ "%.2f"|format(factura.base_imponible) }} €</strong>
+  </div>
+  {% if factura.cuota_iva %}
+  <div class="invoice-summary-row">
+    <span>IVA</span>
+    <strong>{{ "%.2f"|format(factura.cuota_iva) }} €</strong>
+  </div>
+  {% endif %}
+  {% if factura.cuota_irpf %}
+  <div class="invoice-summary-row">
+    <span>IRPF</span>
+    <strong>{% if factura.cuota_irpf >= 0 %}−{% else %}+{% endif %}{{ "%.2f"|format(factura.cuota_irpf|abs) }} €</strong>
+  </div>
+  {% endif %}
+  <div class="invoice-summary-row total">
+    <span>Total</span>
+    <strong>{{ "%.2f"|format(factura.total) }} €</strong>
+  </div>
+</div>
+
+<div class="table-card" style="margin-top:1.5rem">
+  <div class="table-card-header">
+    <div>
+      <h3>Cobros recibidos</h3>
+      <div class="form-hint" style="margin-top:0.25rem">Registra aquí los pagos reales de la factura. En este modo de trabajo por devengo no cambian el 303 ni el 390.</div>
+    </div>
+    {% if factura.estado != 'anulada' %}
+    <a href="#nuevo-cobro" class="btn btn-primary btn-sm">+ Agregar cobro</a>
+    {% endif %}
+  </div>
+  {% if factura.estado == 'anulada' %}
+  <div class="alert alert-warning" style="margin:1rem">
+    Esta factura está anulada; no admite nuevos cobros.
+  </div>
+  {% else %}
+  <form id="nuevo-cobro" method="post" action="{{ url_for('factura_cobro_nuevo', fid=factura.id) }}" enctype="multipart/form-data" style="padding:1rem 1.5rem;border-bottom:1px solid var(--gray-300)">
+    <input type="hidden" name="return_to" value="detalle">
+    <div class="cobro-grid">
+      <div class="form-group">
+        <label>Fecha</label>
+        <input type="date" name="fecha" value="{{ today }}" required>
+      </div>
+      <div class="form-group">
+        <label>Importe</label>
+        <input type="number" name="importe" step="0.01" min="0.01" max="{{ factura.pendiente_total }}" placeholder="0.00" required>
+      </div>
+      <div class="form-group">
+        <label>Método</label>
+        <select name="metodo">
+          <option value="transferencia">Transferencia</option>
+          <option value="tarjeta">Tarjeta</option>
+          <option value="bizum">Bizum</option>
+          <option value="efectivo">Efectivo</option>
+          <option value="otro">Otro</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Referencia</label>
+        <input type="text" name="referencia" placeholder="NRC, transferencia, ticket...">
+      </div>
+      <div class="form-group">
+        <label>Comprobante</label>
+        <input type="file" name="comprobante_file" accept=".pdf,.png,.jpg,.jpeg">
+      </div>
+      <div class="form-group span2">
+        <label>Notas</label>
+        <input type="text" name="notas" placeholder="Nota interna del cobro">
+      </div>
+    </div>
+    <div style="margin-top:1rem;display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap">
+      <button type="submit" class="btn btn-primary btn-sm">Registrar cobro</button>
+      <span class="form-hint">Pendiente actual: {{ "%.2f"|format(factura.pendiente_total) }} €</span>
+    </div>
+  </form>
+  {% endif %}
+  {% if factura.cobros %}
+  <table>
+    <thead>
+      <tr>
+        <th>Fecha</th>
+        <th>Método</th>
+        <th>Referencia</th>
+        <th>Comprobante</th>
+        <th>Notas</th>
+        <th class="text-right">Importe</th>
+        <th>Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for cobro in factura.cobros %}
+      <tr>
+        <td>{{ cobro.fecha }}</td>
+        <td>{{ cobro.metodo|capitalize }}</td>
+        <td>{{ cobro.referencia or '—' }}</td>
+        <td>
+          {% if cobro.comprobante_path %}
+          <a href="{{ url_for('static', filename=cobro.comprobante_path) }}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">
+            Ver
+          </a>
+          {% else %}
+          —
+          {% endif %}
+        </td>
+        <td>{{ cobro.notas or '—' }}</td>
+        <td class="amount">{{ "%.2f"|format(cobro.importe) }} €</td>
+        <td>
+          {% if factura.estado != 'anulada' %}
+          <form method="post" action="{{ url_for('factura_cobro_eliminar', fid=factura.id, cid=cobro.id) }}" style="display:inline" data-confirm="¿Seguro que quieres eliminar este cobro?">
+            <input type="hidden" name="return_to" value="detalle">
+            <button type="button" onclick="confirmDelete(this.form)" class="btn btn-ghost btn-sm">🗑️</button>
+          </form>
+          {% else %}
+          <span class="form-hint">Bloqueado</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state" style="padding:2rem">Sin cobros registrados</div>
+  {% endif %}
+</div>
+{% endblock %}

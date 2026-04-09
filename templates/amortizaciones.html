@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}Amortizaciones{% endblock %}
+{% block page_title %}Amortizaciones — Bienes de inversión{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{{ url_for('amortizacion_nueva') }}" class="btn btn-primary btn-sm">+ Nuevo bien</a>
+{% endblock %}
+
+{% block content %}
+<div class="alert alert-info" style="margin-bottom:1rem;font-size:0.85rem">
+  🏗️ Aquí registras los equipos, maquinaria o mobiliario que compraste para tu actividad.
+  En lugar de deducir el coste completo el año de compra, se descuenta una parte cada año según su vida útil.
+  OpenAutonomo lo incluye automáticamente como gasto deducible en el Modelo 130.
+</div>
+
+<!-- Selector de año -->
+<div class="filter-row" style="margin-bottom:1.25rem">
+  <label style="font-weight:600;font-size:0.85rem">Ejercicio:</label>
+  {% for y in years %}
+  <a href="?year={{ y }}" class="btn btn-sm {% if y == year %}btn-secondary{% else %}btn-ghost{% endif %}">{{ y }}</a>
+  {% endfor %}
+</div>
+
+<!-- KPI total año -->
+<div class="cards-grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-bottom:1.25rem">
+  <div class="card">
+    <div class="card-label">Amortización total {{ year }}</div>
+    <div class="card-value">{{ "%.2f"|format(total_year) }} €</div>
+    <div class="card-sub">Gasto deducible incluido en Mod. 130</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Bienes registrados</div>
+    <div class="card-value">{{ tabla|length }}</div>
+    <div class="card-sub">Bienes de inversión activos o amortizados</div>
+  </div>
+</div>
+
+{% if tabla %}
+<div class="table-card">
+  <div class="table-card-header">
+    <h3>📦 Bienes de inversión</h3>
+  </div>
+  <div style="overflow-x:auto">
+  <table>
+    <thead>
+      <tr>
+        <th>Descripción</th>
+        <th>Categoría</th>
+        <th>Fecha compra</th>
+        <th class="text-right">Valor compra</th>
+        <th class="text-right">Vida útil</th>
+        <th class="text-right">Cuota anual</th>
+        <th class="text-right">Cuota {{ year }}</th>
+        <th class="text-right">Pend. inicio {{ year }}</th>
+        <th>Fin amort.</th>
+        <th></th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for a in tabla %}
+    <tr {% if a.cuota_year == 0 %}style="opacity:0.5"{% endif %}>
+      <td>
+        <strong>{{ a.descripcion }}</strong>
+        {% if a.notas %}<div style="font-size:0.75rem;color:var(--gray-500)">{{ a.notas }}</div>{% endif %}
+      </td>
+      <td><span class="badge" style="background:var(--gray-200);color:var(--gray-700)">{{ categorias.get(a.categoria, a.categoria) }}</span></td>
+      <td class="mono">{{ a.fecha_compra }}</td>
+      <td class="amount">{{ "%.2f"|format(a.valor_compra) }} €</td>
+      <td style="text-align:center">{{ a.vida_util_anos }} años</td>
+      <td class="amount">{{ "%.2f"|format(a.cuota_anual_calc) }} €</td>
+      <td class="amount {% if a.cuota_year > 0 %}positive{% endif %}">
+        {% if a.cuota_year > 0 %}{{ "%.2f"|format(a.cuota_year) }} €{% else %}<span style="color:var(--gray-400)">—</span>{% endif %}
+      </td>
+      <td class="amount">{{ "%.2f"|format(a.pendiente_inicio_year) }} €</td>
+      <td class="mono" style="font-size:0.8rem">
+        {% if a.anno_fin %}
+          {% if a.anno_fin < year %}
+            <span class="badge badge-gray">Amortizado</span>
+          {% else %}
+            {{ a.anno_fin }}
+          {% endif %}
+        {% endif %}
+      </td>
+      <td style="text-align:center">
+        {% if a.adjunto_path %}
+        <a href="{{ url_for('static', filename=a.adjunto_path) }}" target="_blank" title="{{ a.adjunto_nombre }}" style="font-size:1rem;text-decoration:none">📎</a>
+        {% endif %}
+      </td>
+      <td>
+        <a href="{{ url_for('amortizacion_editar', aid=a.id) }}" class="btn btn-ghost btn-sm" style="font-size:0.78rem">✏️</a>
+        <form method="post" action="{{ url_for('amortizacion_eliminar', aid=a.id) }}"
+              style="display:inline" onsubmit="return confirm('¿Eliminar este bien?')">
+          <button type="submit" class="btn btn-ghost btn-sm" style="font-size:0.78rem;color:var(--accent)">🗑</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr style="background:var(--gray-200);font-weight:700">
+        <td colspan="6">Total amortización {{ year }}</td>
+        <td class="amount">{{ "%.2f"|format(total_year) }} €</td>
+        <td colspan="4"></td>
+      </tr>
+    </tfoot>
+  </table>
+  </div>
+</div>
+
+{% else %}
+<div class="table-card">
+  <div class="empty-state" style="padding:3rem">
+    <p style="font-size:1rem;color:var(--gray-500)">No hay bienes de inversión registrados.</p>
+    <a href="{{ url_for('amortizacion_nueva') }}" class="btn btn-primary" style="margin-top:1rem">+ Registrar primer bien</a>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}

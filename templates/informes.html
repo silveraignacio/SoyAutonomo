@@ -1,0 +1,416 @@
+{% extends "base.html" %}
+{% block title %}Informes Fiscales{% endblock %}
+{% block page_title %}Informes Fiscales{% endblock %}
+{% block topbar_actions %}
+  <a href="{{ url_for('informe_excel', year=selected_year, trimestre=selected_t) }}" class="btn btn-success btn-sm">⬇ Excel completo</a>
+{% endblock %}
+
+{% macro issue_list(items, empty_message='Sin incidencias detectadas') -%}
+  {% if items %}
+  <div class="issue-list">
+    {% for issue in items %}
+    <div class="issue-item issue-{{ issue.level }}">
+      <strong>{{ issue.title }}</strong>
+      <span>{{ issue.detail }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state" style="padding:1.25rem 1.5rem">{{ empty_message }}</div>
+  {% endif %}
+{%- endmacro %}
+
+{% macro info_tip(text) -%}
+  <span class="info-tip" tabindex="0" data-tooltip="{{ text }}">i</span>
+{%- endmacro %}
+
+{% block content %}
+<div class="filter-row">
+  <label style="font-weight:600;font-size:0.85rem">Año:</label>
+  {% for y in years %}
+  <a href="?year={{ y }}&trimestre={{ selected_t }}" class="btn btn-sm {% if y == selected_year %}btn-secondary{% else %}btn-ghost{% endif %}">{{ y }}</a>
+  {% endfor %}
+  <label style="font-weight:600;font-size:0.85rem;margin-left:0.5rem">Trimestre:</label>
+  {% for t in [1,2,3,4] %}
+  <a href="?year={{ selected_year }}&trimestre={{ t }}" class="btn btn-sm {% if t == selected_t %}btn-secondary{% else %}btn-ghost{% endif %}">T{{ t }}</a>
+  {% endfor %}
+</div>
+
+<div class="alert alert-info">
+  📊 Datos del <strong>{{ data.q_start }} al {{ data.q_end }}</strong>
+  — {{ data.facturas|length }} factura{{ 's' if data.facturas|length != 1 else '' }} emitida{{ 's' if data.facturas|length != 1 else '' }}
+  · {{ data.gastos|length }} gasto{{ 's' if data.gastos|length != 1 else '' }} registrado{{ 's' if data.gastos|length != 1 else '' }}.
+</div>
+
+<div class="alert alert-warning">
+  ⚠️ Estos datos son un <strong>borrador</strong>. Revisa las cifras antes de presentar en la
+  <a href="https://sede.agenciatributaria.gob.es/" target="_blank" rel="noopener">Sede Electrónica de la AEAT</a>.
+  Algunas casillas pueden requerir ajustes manuales según tu situación particular.
+</div>
+
+<div class="cards-grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">
+  <div class="card">
+    <div class="card-label">303 trimestre</div>
+    <div class="card-value {% if data.resultado_303 > 0 %}negative{% else %}positive{% endif %}">{{ "%.2f"|format(data.resultado_303) }} €</div>
+    <div class="card-sub">{% if data.ready_303 %}Borrador consistente{% else %}Pendiente de revisar{% endif %}</div>
+  </div>
+  <div class="card">
+    <div class="card-label">130 trimestre</div>
+    <div class="card-value {% if data.resultado_130 > 0 %}negative{% else %}positive{% endif %}">{{ "%.2f"|format(data.resultado_130) }} €</div>
+    <div class="card-sub">{% if data.ready_130 %}Borrador consistente{% else %}Pendiente de revisar{% endif %}</div>
+  </div>
+  <div class="card">
+    <div class="card-label">390 anual</div>
+    <div class="card-value {% if annual.ready_390 %}positive{% else %}neutral{% endif %}">{{ "%.2f"|format(annual.resultado_303) }} €</div>
+    <div class="card-sub">{% if annual.ready_390 %}Cuadra con el año{% else %}Hay incidencias anuales{% endif %}</div>
+  </div>
+  <div class="card">
+    <div class="card-label">IRPF anual actividad</div>
+    <div class="card-value">{{ "%.2f"|format(annual.irpf_anual.rendimiento_neto) }} €</div>
+    <div class="card-sub">Rendimiento neto anual</div>
+  </div>
+</div>
+
+<div class="two-col">
+  <div>
+    <div class="informe-section">
+      <div class="informe-section-header" style="background:var(--accent)">
+        <h3>📋 Modelo 303 — IVA trimestral</h3>
+        <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
+          <span class="status-chip {% if data.ready_303 %}status-ok{% else %}status-review{% endif %}">{% if data.ready_303 %}Listo para revisar{% else %}Con incidencias{% endif %}</span>
+          <a href="{{ url_for('informe_excel', year=selected_year, trimestre=selected_t, modelo='303') }}" class="btn btn-sm" style="background:rgba(255,255,255,0.2);color:#fff;font-size:0.72rem;padding:0.2rem 0.6rem;border:1px solid rgba(255,255,255,0.4)">⬇ Excel 303</a>
+        </div>
+      </div>
+      <div class="section-note">
+        Criterio aplicado: devengo general. Los cobros registrados en facturas no alteran este cálculo.
+      </div>
+      <div class="informe-row total">
+        <span>Total IVA devengado {{ info_tip('Suma de toda la cuota de IVA repercutida del trimestre más la autorepercusión de compras UE cuando proceda.') }}</span>
+        <span><span class="informe-casilla">27</span> <span class="informe-amount">{{ "%.2f"|format(data.total_iva_devengado) }} €</span></span>
+      </div>
+      {% for tipo in [21, 10, 4] %}
+      {% if data.iva_dev[tipo].base or data.iva_dev[tipo].cuota %}
+      <div class="informe-row {% if loop.index0 % 2 == 0 %}alt{% endif %}">
+        <span>Operaciones interiores al {{ tipo }}% {{ info_tip('Base imponible y cuota de operaciones nacionales sujetas y no exentas al tipo indicado.') }}</span>
+        <span class="informe-amount">{{ "%.2f"|format(data.iva_dev[tipo].base) }} € base · {{ "%.2f"|format(data.iva_dev[tipo].cuota) }} € cuota</span>
+      </div>
+      {% endif %}
+      {% endfor %}
+      {% if data.iva_dev_otros.base or data.iva_dev_otros.cuota %}
+      <div class="informe-row" style="background:#fff3cd">
+        <span>Tipos no estándar detectados {{ info_tip('Importes con tipos de IVA distintos de 4%, 10% y 21%. La app los señala para revisión manual antes de presentar.') }}</span>
+        <span class="informe-amount">{{ "%.2f"|format(data.iva_dev_otros.base) }} € base · {{ "%.2f"|format(data.iva_dev_otros.cuota) }} € cuota</span>
+      </div>
+      {% endif %}
+      {% if data.iva_intra_compras.base or data.iva_intra_compras.cuota %}
+      <div class="informe-row alt">
+        <span>Compras intracomunitarias con autorepercusión {{ info_tip('Compras a proveedores UE en las que te autorepercutes el IVA en España y, si procede, también lo deduces.') }}</span>
+        <span class="informe-amount">{{ "%.2f"|format(data.iva_intra_compras.base) }} € base · {{ "%.2f"|format(data.iva_intra_compras.cuota) }} € cuota</span>
+      </div>
+      {% endif %}
+      <div class="informe-row total">
+        <span>Total IVA deducible {{ info_tip('Cuotas de IVA soportado deducibles del trimestre, incluidas las compras UE deducibles si están bien clasificadas.') }}</span>
+        <span><span class="informe-casilla">45</span> <span class="informe-amount">{{ "%.2f"|format(data.iva_soportado) }} €</span></span>
+      </div>
+      {% if data.c59_base %}
+      <div class="informe-row">
+        <span>Operaciones intracomunitarias informativas {{ info_tip('Base de operaciones UE que la app sitúa como informativas, por ejemplo servicios B2B art. 69 o entregas intracomunitarias según su clasificación fiscal.') }}</span>
+        <span><span class="informe-casilla">59</span> <span class="informe-amount">{{ "%.2f"|format(data.c59_base) }} €</span></span>
+      </div>
+      {% endif %}
+      {% if data.c60_base %}
+      <div class="informe-row alt">
+        <span>Exportaciones y operaciones fuera de UE {{ info_tip('Base de exportaciones o servicios fuera del TAI que la app refleja como importe informativo según su clasificación fiscal.') }}</span>
+        <span><span class="informe-casilla">60</span> <span class="informe-amount">{{ "%.2f"|format(data.c60_base) }} €</span></span>
+      </div>
+      {% endif %}
+      <div class="informe-row {% if data.resultado_303 > 0 %}resultado-positive{% else %}resultado-negative{% endif %}">
+        <span>Resultado trimestre {{ info_tip('Diferencia entre IVA devengado e IVA deducible del trimestre. Positivo significa a ingresar; negativo, a compensar o devolver según corresponda.') }}</span>
+        <span><span class="informe-casilla">69</span> <span class="informe-amount" style="font-size:1.2rem">{{ "%.2f"|format(data.resultado_303) }} €</span></span>
+      </div>
+    </div>
+
+    <div class="informe-section">
+      <div class="informe-section-header">
+        <h3>Validaciones previas — 303 / 390</h3>
+        <span style="font-size:0.75rem;color:var(--gray-400);font-weight:400">Comprobaciones automáticas sobre tus datos antes de presentar</span>
+      </div>
+      {{ issue_list(data.issues_303, 'Sin advertencias detectadas para el 303 en este trimestre.') }}
+    </div>
+  </div>
+
+  <div>
+    <div class="informe-section">
+      <div class="informe-section-header" style="background:var(--dark2)">
+        <h3>📋 Modelo 130 — IRPF trimestral</h3>
+        <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
+          <span class="status-chip {% if data.ready_130 %}status-ok{% else %}status-review{% endif %}">{% if data.ready_130 %}Listo para revisar{% else %}Con incidencias{% endif %}</span>
+          <a href="{{ url_for('informe_excel', year=selected_year, trimestre=selected_t, modelo='130') }}" class="btn btn-sm" style="background:rgba(255,255,255,0.2);color:#fff;font-size:0.72rem;padding:0.2rem 0.6rem;border:1px solid rgba(255,255,255,0.4)">⬇ Excel 130</a>
+        </div>
+      </div>
+      <div class="section-note">
+        Borrador para actividad en estimación directa simplificada. No sustituye la comprobación final del modelo oficial.
+      </div>
+      <div class="informe-row">
+        <span>Ingresos computables acumulados {{ info_tip('Suma de los ingresos de la actividad desde el 1 de enero hasta el final del trimestre seleccionado, sin incluir IVA.') }}</span>
+        <span><span class="informe-casilla">01</span> <span class="informe-amount">{{ "%.2f"|format(data.ingresos_acc) }} €</span></span>
+      </div>
+      <div class="informe-row alt">
+        <span>Gastos deducibles acumulados totales {{ info_tip('Incluye gastos base fiscalmente deducibles más el gasto de difícil justificación cuando procede en directa simplificada.') }}</span>
+        <span><span class="informe-casilla">02</span> <span class="informe-amount">{{ "%.2f"|format(data.c02_total) }} €</span></span>
+      </div>
+      <div class="informe-row">
+        <span>Gastos base deducibles {{ info_tip('Suma de gastos deducibles de la actividad antes de añadir el porcentaje de difícil justificación.') }}</span>
+        <span class="informe-amount">{{ "%.2f"|format(data.gastos_base_acc) }} €</span>
+      </div>
+      <div class="informe-row alt">
+        <span>Difícil justificación incluida en casilla 02 {{ info_tip('Reducción automática del 5% sobre el rendimiento neto positivo, con límite anual de 2.000 €, propia de estimación directa simplificada.') }}</span>
+        <span class="informe-amount">{{ "%.2f"|format(data.dificil_just) }} €</span>
+      </div>
+      <div class="informe-row">
+        <span>Rendimiento neto {{ info_tip('Resultado de restar los gastos deducibles acumulados a los ingresos computables acumulados.') }}</span>
+        <span><span class="informe-casilla">03</span> <span class="informe-amount">{{ "%.2f"|format(data.c03_irpf) }} €</span></span>
+      </div>
+      <div class="informe-row alt">
+        <span>20% del rendimiento neto positivo {{ info_tip('Cuota previa del pago fraccionado en estimación directa: se calcula sobre el rendimiento neto positivo acumulado.') }}</span>
+        <span><span class="informe-casilla">04</span> <span class="informe-amount">{{ "%.2f"|format(data.c04_irpf) }} €</span></span>
+      </div>
+      <div class="informe-row">
+        <span>Importe acumulado a computar de trimestres anteriores {{ info_tip('Importes que restan en la casilla 05 por los pagos fraccionados o importes equivalentes de trimestres previos del mismo ejercicio.') }}</span>
+        <span><span class="informe-casilla">05</span> <span class="informe-amount">{{ "%.2f"|format(data.prev_pagos) }} €</span></span>
+      </div>
+      <div class="informe-row alt">
+        <span>Retenciones acumuladas {{ info_tip('Retenciones de IRPF que te hayan practicado tus clientes en las facturas emitidas desde el 1 de enero.') }}</span>
+        <span><span class="informe-casilla">06</span> <span class="informe-amount">{{ "%.2f"|format(data.retenciones_acc) }} €</span></span>
+      </div>
+      <div class="informe-row">
+        <span>Resultado previo del fraccionado {{ info_tip('Resultado de restar a la casilla 04 las casillas 05 y 06, antes de minoraciones y otros ajustes.') }}</span>
+        <span><span class="informe-casilla">07</span> <span class="informe-amount">{{ "%.2f"|format(data.c07) }} €</span></span>
+      </div>
+      <div class="informe-row alt">
+        <span>Resultado positivo a seguir calculando {{ info_tip('Parte positiva del resultado previo. Si la casilla 07 es negativa, aquí se muestra cero.') }}</span>
+        <span><span class="informe-casilla">12</span> <span class="informe-amount">{{ "%.2f"|format(data.c12) }} €</span></span>
+      </div>
+      <div class="informe-row">
+        <span>Minoración introducida manualmente {{ info_tip('Minoración que debes introducir si te corresponde por tu situación. La app no la deduce sola y la deja como ajuste manual.') }}</span>
+        <span><span class="informe-casilla">13</span> <span class="informe-amount">{{ "%.2f"|format(data.c13) }} €</span></span>
+      </div>
+      <div class="informe-row alt">
+        <span>Resultado tras minoración {{ info_tip('Resultado del fraccionado después de aplicar la minoración manual de la casilla 13.') }}</span>
+        <span><span class="informe-casilla">14</span> <span class="informe-amount">{{ "%.2f"|format(data.c14) }} €</span></span>
+      </div>
+      <div class="informe-row">
+        <span>Negativos anteriores aplicados {{ info_tip('Importes negativos de declaraciones anteriores del mismo ejercicio que se compensan en este trimestre.') }}</span>
+        <span><span class="informe-casilla">15</span> <span class="informe-amount">{{ "%.2f"|format(data.c15) }} €</span></span>
+      </div>
+      <div class="informe-row alt">
+        <span>Deducción vivienda aplicada {{ info_tip('Deducción manual para supuestos de adquisición o rehabilitación de vivienda habitual con financiación ajena, si te sigue siendo aplicable.') }}</span>
+        <span><span class="informe-casilla">16</span> <span class="informe-amount">{{ "%.2f"|format(data.c16) }} €</span></span>
+      </div>
+      <div class="informe-row">
+        <span>Resultado tras deducciones {{ info_tip('Importe que queda tras aplicar minoración, compensaciones y deducciones anteriores al ajuste de complementarias.') }}</span>
+        <span><span class="informe-casilla">17</span> <span class="informe-amount">{{ "%.2f"|format(data.c17) }} €</span></span>
+      </div>
+      <div class="informe-row alt">
+        <span>Complementarias anteriores del mismo período {{ info_tip('Importe ya ingresado en una complementaria previa del mismo trimestre, para no duplicar el pago.') }}</span>
+        <span><span class="informe-casilla">18</span> <span class="informe-amount">{{ "%.2f"|format(data.c18) }} €</span></span>
+      </div>
+      <div class="informe-row {% if data.resultado_130 > 0 %}resultado-positive{% else %}resultado-negative{% endif %}">
+        <span>Resultado del trimestre {{ info_tip('Importe final del pago fraccionado tras todos los ajustes disponibles en este borrador.') }}</span>
+        <span><span class="informe-casilla">19</span> <span class="informe-amount" style="font-size:1.2rem">{{ "%.2f"|format(data.resultado_130) }} €</span></span>
+      </div>
+    </div>
+
+    {% if selected_t > 1 %}
+    <div class="informe-section">
+      <div class="informe-section-header">
+        <h3>Casilla 05 — trimestres anteriores</h3>
+      </div>
+      <form method="post" action="{{ url_for('informes_pagos_irpf') }}" style="padding:1rem 1.5rem">
+        <input type="hidden" name="year" value="{{ selected_year }}">
+        <input type="hidden" name="trimestre_actual" value="{{ selected_t }}">
+        <div class="form-grid">
+          {% for prev_q in range(1, selected_t) %}
+          {% set pago = (data.prev_pagos_rows | selectattr('trimestre', 'equalto', prev_q) | list | first) %}
+          <div class="form-group">
+            <label>T{{ prev_q }} — importe a computar</label>
+            <input type="number" step="0.01" min="0" name="importe_t{{ prev_q }}" value="{{ pago.importe if pago else 0 }}">
+          </div>
+          <div class="form-group">
+            <label>T{{ prev_q }} — notas</label>
+            <input type="text" name="notas_t{{ prev_q }}" value="{{ pago.notas if pago else '' }}" placeholder="Manual u observación">
+          </div>
+          {% endfor %}
+        </div>
+        <div style="margin-top:1rem;display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap">
+          <button type="submit" class="btn btn-primary btn-sm">💾 Guardar casilla 05</button>
+          <span class="form-hint">Si no rellenas un trimestre, la app intentará calcularlo automáticamente desde el 130 previo.</span>
+        </div>
+      </form>
+    </div>
+    {% endif %}
+
+    <div class="informe-section">
+      <div class="informe-section-header">
+        <h3>Ajustes adicionales del trimestre</h3>
+      </div>
+      <form method="post" action="{{ url_for('informes_ajustes_130') }}" style="padding:1rem 1.5rem">
+        <input type="hidden" name="year" value="{{ selected_year }}">
+        <input type="hidden" name="trimestre" value="{{ selected_t }}">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Casilla 13 — minoración</label>
+            <input type="number" step="0.01" min="0" name="minoracion_c13" value="{{ data.ajustes_130.minoracion_c13 }}">
+          </div>
+          <div class="form-group">
+            <label>Casilla 15 — negativos previos</label>
+            <input type="number" step="0.01" min="0" name="negativos_previos_c15" value="{{ data.ajustes_130.negativos_previos_c15 }}">
+          </div>
+          <div class="form-group">
+            <label>Casilla 16 — deducción vivienda</label>
+            <input type="number" step="0.01" min="0" name="deduccion_vivienda_c16" value="{{ data.ajustes_130.deduccion_vivienda_c16 }}">
+          </div>
+          <div class="form-group">
+            <label>Casilla 18 — complementaria previa</label>
+            <input type="number" step="0.01" min="0" name="complementaria_c18" value="{{ data.ajustes_130.complementaria_c18 }}">
+          </div>
+          <div class="form-group span2">
+            <label>Notas</label>
+            <input type="text" name="notas" value="{{ data.ajustes_130.notas }}" placeholder="Referencia interna o criterio seguido">
+          </div>
+        </div>
+        <div style="margin-top:1rem;display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap">
+          <button type="submit" class="btn btn-primary btn-sm">💾 Guardar ajustes 130</button>
+          <span class="form-hint">Estas casillas se introducen manualmente porque dependen de circunstancias que la app no deduce sola.</span>
+        </div>
+      </form>
+    </div>
+
+    <div class="informe-section">
+      <div class="informe-section-header">
+        <h3>Validaciones previas — 130 / IRPF</h3>
+        <span style="font-size:0.75rem;color:var(--gray-400);font-weight:400">Comprobaciones automáticas sobre tus datos antes de presentar</span>
+      </div>
+      {{ issue_list(data.issues_130, 'Sin advertencias detectadas para el 130 en este trimestre.') }}
+    </div>
+  </div>
+</div>
+
+<div class="annual-grid">
+  <div class="informe-section">
+    <div class="informe-section-header">
+      <h3>🗂 Modelo 390 — resumen anual IVA</h3>
+      <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
+        <span class="status-chip {% if annual.ready_390 %}status-ok{% else %}status-review{% endif %}">{% if annual.ready_390 %}Consistente{% else %}Con incidencias{% endif %}</span>
+        <a href="{{ url_for('informe_excel', year=selected_year, trimestre=selected_t, modelo='390') }}" class="btn btn-sm" style="background:rgba(255,255,255,0.15);color:var(--gray-100);font-size:0.72rem;padding:0.2rem 0.6rem;border:1px solid rgba(255,255,255,0.3)">⬇ Excel 390</a>
+      </div>
+    </div>
+    <div class="section-note">
+      Resumen anual coherente con el alcance actual de la app. Si algún trimestre tiene incidencias, el cierre anual queda en revisión.
+    </div>
+    <div class="informe-row">
+      <span>IVA devengado anual {{ info_tip('Suma anual del IVA repercutido y de la autorepercusión de compras UE que entran en el modelo 390 bajo el alcance actual de la app.') }}</span>
+      <span class="informe-amount">{{ "%.2f"|format(annual.total_iva_devengado) }} €</span>
+    </div>
+    <div class="informe-row alt">
+      <span>IVA deducible anual {{ info_tip('Suma anual del IVA soportado deducible registrado en gastos y compras clasificadas como deducibles.') }}</span>
+      <span class="informe-amount">{{ "%.2f"|format(annual.iva_soportado) }} €</span>
+    </div>
+    <div class="informe-row">
+      <span>Operaciones UE informativas {{ info_tip('Base anual de operaciones UE que la app coloca como informativas según la clasificación fiscal guardada.') }}</span>
+      <span class="informe-amount">{{ "%.2f"|format(annual.c59_base) }} €</span>
+    </div>
+    <div class="informe-row alt">
+      <span>Operaciones extra-UE informativas {{ info_tip('Base anual de exportaciones o servicios fuera del TAI reflejados como importes informativos.') }}</span>
+      <span class="informe-amount">{{ "%.2f"|format(annual.c60_base) }} €</span>
+    </div>
+    <div class="informe-row total">
+      <span>Resultado anual agregado {{ info_tip('Suma interna anual del resultado IVA para ayudarte a cuadrar el cierre del ejercicio con los trimestres.') }}</span>
+      <span class="informe-amount">{{ "%.2f"|format(annual.resultado_303) }} €</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Trimestre</th>
+          <th class="text-right">IVA devengado</th>
+          <th class="text-right">IVA deducible</th>
+          <th class="text-right">Resultado</th>
+          <th>Estado</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for q in annual.quarters_303 %}
+        <tr>
+          <td>T{{ q.trimestre }}</td>
+          <td class="amount">{{ "%.2f"|format(q.iva_devengado) }} €</td>
+          <td class="amount">{{ "%.2f"|format(q.iva_deducible) }} €</td>
+          <td class="amount">{{ "%.2f"|format(q.resultado_303) }} €</td>
+          <td>{% if q.ready_303 %}<span class="badge badge-green">OK</span>{% else %}<span class="badge badge-red">Revisar</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {{ issue_list(annual.issues_390, 'Sin incidencias anuales adicionales para el 390.') }}
+  </div>
+
+  <div class="informe-section">
+    <div class="informe-section-header" style="background:var(--dark2)">
+      <h3>🧾 Borrador anual IRPF de actividad</h3>
+      <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap">
+        <span class="status-chip {% if annual.ready_irpf %}status-ok{% else %}status-review{% endif %}">{% if annual.ready_irpf %}Consistente{% else %}Con incidencias{% endif %}</span>
+        <a href="{{ url_for('informe_excel', year=selected_year, trimestre=selected_t, modelo='irpf') }}" class="btn btn-sm" style="background:rgba(255,255,255,0.2);color:#fff;font-size:0.72rem;padding:0.2rem 0.6rem;border:1px solid rgba(255,255,255,0.4)">⬇ Excel IRPF</a>
+      </div>
+    </div>
+    <div class="section-note">
+      Esto resume la actividad económica del año. No es una simulación completa de la renta personal.
+    </div>
+    <div class="informe-row">
+      <span>Ingresos del ejercicio {{ info_tip('Suma anual de ingresos de la actividad económica, sin IVA, usados para el borrador de IRPF de actividad.') }}</span>
+      <span class="informe-amount">{{ "%.2f"|format(annual.irpf_anual.ingresos) }} €</span>
+    </div>
+    <div class="informe-row alt">
+      <span>Gastos base deducibles {{ info_tip('Suma anual de gastos fiscalmente deducibles antes de añadir la reducción de difícil justificación.') }}</span>
+      <span class="informe-amount">{{ "%.2f"|format(annual.irpf_anual.gastos_base) }} €</span>
+    </div>
+    <div class="informe-row">
+      <span>Difícil justificación {{ info_tip('Reducción anual del 5% sobre el rendimiento neto positivo, con límite de 2.000 €, si procede en directa simplificada.') }}</span>
+      <span class="informe-amount">{{ "%.2f"|format(annual.irpf_anual.dificil_just) }} €</span>
+    </div>
+    <div class="informe-row alt">
+      <span>Gastos totales de actividad {{ info_tip('Total anual de gastos computados en el borrador de actividad: gastos base más difícil justificación.') }}</span>
+      <span class="informe-amount">{{ "%.2f"|format(annual.irpf_anual.c02_total) }} €</span>
+    </div>
+    <div class="informe-row">
+      <span>Rendimiento neto anual {{ info_tip('Resultado anual de la actividad económica según este borrador interno, previo a la renta completa personal.') }}</span>
+      <span class="informe-amount">{{ "%.2f"|format(annual.irpf_anual.rendimiento_neto) }} €</span>
+    </div>
+    <div class="informe-row alt">
+      <span>Retenciones soportadas {{ info_tip('Retenciones de IRPF acumuladas en tus facturas emitidas durante el año.') }}</span>
+      <span class="informe-amount">{{ "%.2f"|format(annual.irpf_anual.retenciones) }} €</span>
+    </div>
+    <div class="informe-row total">
+      <span>Pagos fraccionados 130 estimados/presentados {{ info_tip('Suma de los importes trimestrales positivos del modelo 130 usados como referencia de pagos a cuenta del ejercicio.') }}</span>
+      <span class="informe-amount">{{ "%.2f"|format(annual.irpf_anual.pagos_130) }} €</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Trimestre</th>
+          <th class="text-right">Resultado 130</th>
+          <th>Estado</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for q in annual.quarter_results_130 %}
+        <tr>
+          <td>T{{ q.trimestre }}</td>
+          <td class="amount">{{ "%.2f"|format(q.resultado_130) }} €</td>
+          <td>{% if q.ready_130 %}<span class="badge badge-green">OK</span>{% else %}<span class="badge badge-red">Revisar</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {{ issue_list(annual.issues_irpf, 'Sin incidencias anuales adicionales para el borrador IRPF de actividad.') }}
+  </div>
+</div>
+{% endblock %}

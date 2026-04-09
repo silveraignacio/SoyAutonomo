@@ -1,0 +1,244 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block topbar_actions %}
+  <span style="font-size:0.8rem;color:var(--gray-500)">{{ today.strftime('%d/%m/%Y') }}</span>
+{% endblock %}
+
+{% block content %}
+{% if alerts %}
+<div class="alert-bar">
+  {% for a in alerts %}
+  <div class="alert {% if a.urgent %}alert-urgent{% else %}alert-warning{% endif %}">
+    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+    <strong>⏰ {{ a.period }}:</strong> Presentar <strong>{{ a.models }}</strong> antes del <strong>{{ a.date }}</strong>
+    {% if a.days == 0 %} — <span style="color:var(--accent)">¡HOY!</span>
+    {% elif a.days == 1 %} — <span style="color:var(--accent)">Mañana</span>
+    {% else %} — quedan {{ a.days }} días{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="cards-grid">
+  <div class="card">
+    <div class="card-label">Ingresos {{ today.year }}</div>
+    <div class="card-value positive">{{ "%.2f"|format(ingresos) }} €</div>
+    <div class="card-sub">Facturación sin IVA</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Gastos deducibles {{ today.year }}</div>
+    <div class="card-value negative">{{ "%.2f"|format(gastos) }} €</div>
+    <div class="card-sub">Base IRPF deducible</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Beneficio neto {{ today.year }}</div>
+    <div class="card-value {% if beneficio >= 0 %}positive{% else %}negative{% endif %}">{{ "%.2f"|format(beneficio) }} €</div>
+    <div class="card-sub">Ingresos − Gastos</div>
+  </div>
+  <div class="card">
+    <div class="card-label">IVA pendiente (estimado)</div>
+    <div class="card-value {% if iva_pendiente >= 0 %}negative{% else %}positive{% endif %}">{{ "%.2f"|format(iva_pendiente) }} €</div>
+    <div class="card-sub">Repercutido − Soportado</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Pendiente de cobro</div>
+    <div class="card-value negative">{{ "%.2f"|format(pendiente_total) }} €</div>
+    <div class="card-sub">Facturas emitidas, parciales o vencidas</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Facturas vencidas</div>
+    <div class="card-value {% if vencidas_count > 0 %}negative{% else %}neutral{% endif %}">{{ vencidas_count }}</div>
+    <div class="card-sub">Con vencimiento superado y saldo pendiente</div>
+  </div>
+</div>
+
+{% if fiscal_trimestre %}
+<div class="table-card" style="margin-bottom:1.25rem">
+  <div class="table-card-header">
+    <h3>📊 Estimación fiscal — T{{ fiscal_trimestre.trimestre }} {{ today.year }}</h3>
+    <a href="{{ url_for('informes') }}" class="btn btn-ghost btn-sm">Ver informe completo</a>
+  </div>
+  <div class="cards-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));padding:1rem 1.25rem">
+    <div>
+      <div style="font-size:0.75rem;color:var(--gray-500);font-weight:600;text-transform:uppercase;letter-spacing:.5px">Ingresos acum.</div>
+      <div style="font-size:1.3rem;font-weight:700;color:var(--green)">{{ "%.2f"|format(fiscal_trimestre.ingresos_acc) }} €</div>
+    </div>
+    <div>
+      <div style="font-size:0.75rem;color:var(--gray-500);font-weight:600;text-transform:uppercase;letter-spacing:.5px">Gastos deducibles</div>
+      <div style="font-size:1.3rem;font-weight:700;color:var(--accent)">{{ "%.2f"|format(fiscal_trimestre.gastos_acc) }} €</div>
+    </div>
+    <div>
+      <div style="font-size:0.75rem;color:var(--gray-500);font-weight:600;text-transform:uppercase;letter-spacing:.5px">Retenciones (IRPF)</div>
+      <div style="font-size:1.3rem;font-weight:700;color:var(--blue)">{{ "%.2f"|format(fiscal_trimestre.retenciones) }} €</div>
+    </div>
+    <div>
+      <div style="font-size:0.75rem;color:var(--gray-500);font-weight:600;text-transform:uppercase;letter-spacing:.5px">Mod. 130 a ingresar</div>
+      <div style="font-size:1.3rem;font-weight:700;color:{% if fiscal_trimestre.resultado_130 > 0 %}var(--accent){% else %}var(--green){% endif %}">
+        {{ "%.2f"|format(fiscal_trimestre.resultado_130) }} €
+      </div>
+    </div>
+    <div>
+      <div style="font-size:0.75rem;color:var(--gray-500);font-weight:600;text-transform:uppercase;letter-spacing:.5px">Mod. 303 IVA neto</div>
+      <div style="font-size:1.3rem;font-weight:700;color:{% if fiscal_trimestre.resultado_303 > 0 %}var(--accent){% else %}var(--green){% endif %}">
+        {{ "%.2f"|format(fiscal_trimestre.resultado_303) }} €
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="two-col">
+  <div class="chart-container">
+    <div class="chart-title">📈 Ingresos vs Gastos — últimos 12 meses</div>
+    <div style="position:relative;height:220px;width:100%">
+      <canvas id="chartMain"></canvas>
+    </div>
+  </div>
+  <div class="table-card">
+    <div class="table-card-header">
+      <h3>⏳ Pendientes de cobro</h3>
+      <a href="{{ url_for('facturas') }}" class="btn btn-ghost btn-sm">Ver todas</a>
+    </div>
+    {% if pendientes %}
+    <table>
+      <thead><tr><th>Nº</th><th>Cliente</th><th>Vto.</th><th>Estado</th><th class="text-right">Pendiente</th></tr></thead>
+      <tbody>
+        {% for f in pendientes %}
+        <tr>
+          <td class="mono"><a href="{{ url_for('factura_detalle', fid=f.id) }}">{{ f.numero }}</a></td>
+          <td>{{ f.cliente_nombre or '—' }}</td>
+          <td>{{ f.fecha_vencimiento or '—' }}</td>
+          <td>
+            {% if f.estado_real == 'parcial' %}<span class="badge badge-blue">Parcial</span>
+            {% elif f.estado_real == 'vencida' %}<span class="badge badge-red">Vencida</span>
+            {% else %}<span class="badge badge-yellow">Emitida</span>{% endif %}
+          </td>
+          <td class="amount">{{ "%.2f"|format(f.pendiente_total) }} €</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state" style="padding:2rem">Sin facturas pendientes</div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="table-card">
+  <div class="table-card-header">
+    <h3>🧾 Últimas facturas emitidas</h3>
+    <a href="{{ url_for('factura_nueva') }}" class="btn btn-primary btn-sm">+ Nueva factura</a>
+  </div>
+  {% if facturas_recientes %}
+  <table>
+    <thead><tr><th>Número</th><th>Fecha</th><th>Cliente</th><th>Concepto</th><th class="text-right">Total</th><th class="text-right">Pendiente</th><th>Estado</th></tr></thead>
+    <tbody>
+      {% for f in facturas_recientes %}
+      <tr>
+        <td class="mono"><a href="{{ url_for('factura_detalle', fid=f.id) }}">{{ f.numero }}</a></td>
+        <td>{{ f.fecha }}</td>
+        <td>{{ f.cliente_nombre or '—' }}</td>
+        <td>{{ f.concepto[:40] }}{% if f.concepto|length > 40 %}…{% endif %}</td>
+        <td class="amount">{{ "%.2f"|format(f.total) }} €</td>
+        <td class="amount">{{ "%.2f"|format(f.pendiente_total) }} €</td>
+        <td>
+          {% if f.estado_real=='cobrada' %}<span class="badge badge-green">Cobrada</span>
+          {% elif f.estado_real=='parcial' %}<span class="badge badge-blue">Parcial</span>
+          {% elif f.estado_real=='vencida' %}<span class="badge badge-red">Vencida</span>
+          {% elif f.estado_real=='anulada' %}<span class="badge badge-gray">Anulada</span>
+          {% else %}<span class="badge badge-yellow">Emitida</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state" style="padding:2.5rem">
+    <p>Sin facturas todavía. <a href="{{ url_for('factura_nueva') }}">Crea la primera →</a></p>
+  </div>
+  {% endif %}
+</div>
+{% if gastos_cat_list %}
+<div class="two-col" style="margin-top:1.25rem">
+  <div class="chart-container">
+    <div class="chart-title">🗂 Gastos por categoría — {{ today.year }}</div>
+    <div style="position:relative;height:250px;width:100%">
+      <canvas id="chartCat"></canvas>
+    </div>
+  </div>
+  <div class="table-card">
+    <div class="table-card-header"><h3>🗂 Desglose por categoría</h3></div>
+    <table>
+      <thead><tr><th>Categoría</th><th class="text-right">Total</th></tr></thead>
+      <tbody>
+        {% for item in gastos_cat_list %}
+        <tr>
+          <td>{{ item.cat }}</td>
+          <td class="amount">{{ "%.2f"|format(item.total) }} €</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+  var d = {{ chart_data|safe }};
+  var ctx = document.getElementById('chartMain');
+  if(!ctx) return;
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: d.map(function(x){ return x.mes; }),
+      datasets: [
+        { label:'Ingresos', data: d.map(function(x){ return x.ingresos; }), backgroundColor:'rgba(45,106,79,0.8)', borderRadius:4, maxBarThickness:26 },
+        { label:'Gastos',   data: d.map(function(x){ return x.gastos;   }), backgroundColor:'rgba(230,57,70,0.6)',  borderRadius:4, maxBarThickness:26 }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      plugins: { legend: { position:'bottom', labels:{ font:{family:'DM Sans',size:11}, boxWidth:12 } } },
+      scales: {
+        y: { beginAtZero:true, ticks:{ callback:function(v){ return v.toLocaleString('es-ES')+' €'; }, font:{size:11} }, grid:{color:'#f0f0f5'} },
+        x: { ticks:{ font:{size:11} }, grid:{ display:false } }
+      }
+    }
+  });
+})();
+
+(function(){
+  var catData = {{ gastos_cat_data|safe }};
+  var ctx = document.getElementById('chartCat');
+  if(!ctx || !catData.length) return;
+  var palette = ['#2d6a4f','#52b788','#74c69d','#e63946','#f4a261','#457b9d','#a8dadc','#9b5de5','#f15bb5','#fee440','#00bbf9','#00f5d4','#6c757d'];
+  new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: catData.map(function(x){ return x.cat; }),
+      datasets: [{
+        data: catData.map(function(x){ return x.total; }),
+        backgroundColor: palette.slice(0, catData.length),
+        borderWidth: 2,
+        borderColor: '#fff'
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      plugins: {
+        legend: { position:'bottom', labels:{ font:{family:'DM Sans',size:11}, boxWidth:12, padding:10 } },
+        tooltip: { callbacks: { label: function(c){ return ' ' + c.label + ': ' + c.parsed.toLocaleString('es-ES', {minimumFractionDigits:2}) + ' €'; } } }
+      }
+    }
+  });
+})();
+</script>
+{% endblock %}

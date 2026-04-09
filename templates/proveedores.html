@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Proveedores{% endblock %}
+{% block page_title %}Proveedores{% endblock %}
+{% block topbar_actions %}
+  <a href="{{ url_for('proveedor_nuevo') }}" class="btn btn-primary btn-sm">+ Nuevo proveedor</a>
+{% endblock %}
+{% block content %}
+<div class="table-card">
+  <div class="table-card-header"><h3>{{ proveedores|length }} proveedores</h3></div>
+  {% if proveedores %}
+  <table>
+    <thead>
+      <tr><th>Nombre</th><th>NIF</th><th>Ciudad</th><th>Tipo</th><th>Email</th><th>Acciones</th></tr>
+    </thead>
+    <tbody>
+    {% for p in proveedores %}
+    <tr>
+      <td><strong>{{ p.nombre }}</strong></td>
+      <td class="mono">{{ p.nif or '—' }}</td>
+      <td>{{ p.ciudad or '—' }}, {{ p.pais }}</td>
+      <td>
+        {% if p.tipo == 'ue' %}<span class="badge badge-blue">🇪🇺 UE</span>
+        {% elif p.tipo == 'extraue' %}<span class="badge badge-gray">🌍 Extra-UE</span>
+        {% else %}<span class="badge badge-green">🇪🇸 Nacional</span>{% endif %}
+      </td>
+      <td>{{ p.email or '—' }}</td>
+      <td>
+        <div class="action-buttons">
+          <a href="{{ url_for('proveedor_editar', pid=p.id) }}" class="btn btn-ghost btn-sm">✏️</a>
+          <form method="post" action="{{ url_for('proveedor_eliminar', pid=p.id) }}" style="display:inline">
+            <button type="button" onclick="confirmDelete(this.form)" class="btn btn-ghost btn-sm" style="color:var(--accent)">🗑</button>
+          </form>
+        </div>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state"><p>No hay proveedores. <a href="{{ url_for('proveedor_nuevo') }}">Añade el primero</a></p></div>
+  {% endif %}
+</div>
+{% endblock %}

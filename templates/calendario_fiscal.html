@@ -1,0 +1,212 @@
+{% extends "base.html" %}
+{% block title %}Calendario Fiscal{% endblock %}
+{% block page_title %}Calendario Fiscal{% endblock %}
+
+{% block content %}
+<div class="alert alert-info" style="margin-bottom:1rem;font-size:0.85rem">
+  📅 Aquí tienes tus fechas límite para presentar cada modelo fiscal. Marca cada uno como "Presentado" cuando lo hayas entregado en la AEAT.
+  Los modelos marcados como <em>opcionales</em> solo te aplican si tienes esa obligación concreta (p.ej. alquilas un local, haces retenciones a empleados o proveedores...).
+</div>
+
+<!-- Selector de año -->
+<div class="filter-row" style="margin-bottom:1.25rem">
+  <label style="font-weight:600;font-size:0.85rem">Ejercicio:</label>
+  {% for y in years %}
+  <a href="?year={{ y }}" class="btn btn-sm {% if y == year %}btn-secondary{% else %}btn-ghost{% endif %}">{{ y }}</a>
+  {% endfor %}
+</div>
+
+<!-- KPIs -->
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.75rem;margin-bottom:1.25rem">
+  <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:0.85rem 1rem;text-align:center">
+    <div style="font-size:1.6rem;font-weight:700;color:#15803d">{{ presentados }}</div>
+    <div style="font-size:0.75rem;color:#15803d">Presentados</div>
+  </div>
+  <div style="background:{% if vencidos > 0 %}#fff7f7;border:1px solid #fecaca{% else %}var(--gray-100);border:1px solid var(--gray-300){% endif %};border-radius:8px;padding:0.85rem 1rem;text-align:center">
+    <div style="font-size:1.6rem;font-weight:700;color:{% if vencidos > 0 %}var(--accent){% else %}var(--gray-500){% endif %}">{{ vencidos }}</div>
+    <div style="font-size:0.75rem;color:{% if vencidos > 0 %}var(--accent){% else %}var(--gray-500){% endif %}">Vencidos</div>
+  </div>
+  <div style="background:var(--gray-100);border:1px solid var(--gray-300);border-radius:8px;padding:0.85rem 1rem;text-align:center">
+    <div style="font-size:1.6rem;font-weight:700">{{ total - presentados - vencidos }}</div>
+    <div style="font-size:0.75rem;color:var(--gray-500)">Pendientes</div>
+  </div>
+  <div style="background:var(--gray-100);border:1px solid var(--gray-300);border-radius:8px;padding:0.85rem 1rem;text-align:center">
+    <div style="font-size:1.6rem;font-weight:700">{{ total }}</div>
+    <div style="font-size:0.75rem;color:var(--gray-500)">Total obligaciones</div>
+  </div>
+</div>
+
+{% if obligaciones_prev %}
+<div class="alert alert-warning" style="margin-bottom:1rem;font-size:0.85rem">
+  ⚠️ Tienes {{ obligaciones_prev|length }} modelo{{ 's' if obligaciones_prev|length != 1 else '' }} del año {{ year - 1 }} que vence{{ 'n' if obligaciones_prev|length != 1 else '' }} este año:
+  {% for o in obligaciones_prev %}<strong>Mod. {{ o.modelo }}</strong> ({{ o.periodo }}){% if not loop.last %}, {% endif %}{% endfor %}.
+  Los encontrarás en el mes correspondiente más abajo.
+</div>
+{% endif %}
+
+<!-- Timeline por mes -->
+{% for mes_data in meses %}
+{% set mes_dt = mes_data.mes %}
+{% set items = mes_data['items'] %}
+{% set tiene_urgente = items|selectattr('urgente')|list|length > 0 %}
+{% set tiene_vencido = items|selectattr('vencido')|list|length > 0 %}
+{% set todos_presentados = items|selectattr('estado','eq','presentado')|list|length == items|length %}
+
+<div class="table-card" style="margin-bottom:1rem">
+  <div class="table-card-header" style="background:{% if tiene_vencido %}#fff7f7{% elif tiene_urgente %}#fffbeb{% elif todos_presentados %}#f0fdf4{% else %}var(--gray-100){% endif %}">
+    <h3 style="display:flex;align-items:center;gap:0.75rem">
+      {% set mes_nombres = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'] %}
+      {% set mes_num = mes_dt[5:7]|int %}
+      {% set mes_yr = mes_dt[:4] %}
+      📅 {{ mes_nombres[mes_num - 1] }} {{ mes_yr }}
+      {% if tiene_vencido %}<span class="badge badge-red">{{ items|selectattr('vencido')|list|length }} vencido{% if items|selectattr('vencido')|list|length != 1 %}s{% endif %}</span>
+      {% elif tiene_urgente %}<span class="badge badge-yellow">Urgente</span>
+      {% elif todos_presentados %}<span class="badge badge-green">✓ Todo presentado</span>
+      {% endif %}
+    </h3>
+  </div>
+
+  <div style="padding:0.5rem 0">
+  {% for ob in items|sort(attribute='fecha_vencimiento') %}
+  <div style="display:flex;align-items:flex-start;gap:1rem;padding:0.75rem 1.25rem;border-bottom:1px solid var(--gray-200);
+              {% if ob.vencido %}background:#fff7f7{% elif ob.urgente %}background:#fffbeb{% elif ob.estado=='presentado' %}background:#f0fdf4{% elif ob.estado=='no_aplica' %}background:var(--gray-100);opacity:0.6{% endif %}">
+
+    <!-- Estado visual -->
+    <div style="flex-shrink:0;width:40px;text-align:center;padding-top:2px">
+      {% if ob.estado == 'presentado' %}
+        <span style="font-size:1.3rem">✅</span>
+      {% elif ob.estado == 'no_aplica' %}
+        <span style="font-size:1.3rem;opacity:0.4">—</span>
+      {% elif ob.vencido %}
+        <span style="font-size:1.3rem">🔴</span>
+      {% elif ob.urgente %}
+        <span style="font-size:1.3rem">🟡</span>
+      {% elif ob.proximo %}
+        <span style="font-size:1.3rem">🟠</span>
+      {% else %}
+        <span style="font-size:1.3rem">⚪</span>
+      {% endif %}
+    </div>
+
+    <!-- Info -->
+    <div style="flex:1;min-width:0">
+      <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.2rem">
+        <strong style="font-size:0.95rem">Modelo {{ ob.modelo }}</strong>
+        <span style="font-size:0.85rem;color:var(--gray-600)">{{ ob.nombre }}</span>
+        {% if not ob.obligatorio %}
+        <span class="badge badge-gray" style="font-size:0.65rem">Opcional</span>
+        {% endif %}
+        <span class="badge" style="font-size:0.65rem;background:var(--gray-200);color:var(--gray-600)">{{ ob.periodo }} · Ejerc. {{ ob.year }}</span>
+      </div>
+      <div style="font-size:0.8rem;color:var(--gray-500);margin-bottom:0.25rem">{{ ob.descripcion }}</div>
+      <div style="font-size:0.8rem;display:flex;gap:1rem;flex-wrap:wrap;align-items:center">
+        <span>Vence: <strong>{{ ob.fecha_vencimiento }}</strong></span>
+        {% if ob.estado == 'pendiente' or ob.estado == '' %}
+          {% if ob.vencido %}
+            <span style="color:var(--accent);font-weight:600">Venció hace {{ ob.dias_restantes|abs }} días</span>
+          {% elif ob.urgente %}
+            <span style="color:#d97706;font-weight:600">⚠ Vence en {{ ob.dias_restantes }} día{% if ob.dias_restantes != 1 %}s{% endif %}</span>
+          {% elif ob.proximo %}
+            <span style="color:#d97706">Vence en {{ ob.dias_restantes }} días</span>
+          {% else %}
+            <span style="color:var(--gray-400)">En {{ ob.dias_restantes }} días</span>
+          {% endif %}
+        {% elif ob.estado == 'presentado' %}
+          <span style="color:#15803d">Presentado{% if ob.fecha_presentacion %} el {{ ob.fecha_presentacion }}{% endif %}</span>
+          {% if ob.importe is not none and ob.importe != '' %}
+          <span style="color:var(--gray-500)">Importe: {{ "%.2f"|format(ob.importe|float) }} €</span>
+          {% endif %}
+        {% elif ob.estado == 'no_aplica' %}
+          <span style="color:var(--gray-400)">No aplica a tu actividad</span>
+        {% endif %}
+        {% if ob.notas %}<span style="color:var(--gray-400);font-style:italic">{{ ob.notas }}</span>{% endif %}
+      </div>
+    </div>
+
+    <!-- Acciones -->
+    <div style="flex-shrink:0">
+      <button onclick="abrirModalOb('{{ ob.year }}','{{ ob.periodo }}','{{ ob.modelo }}','{{ ob.nombre }}','{{ ob.estado }}','{{ ob.fecha_presentacion or '' }}','{{ ob.importe if ob.importe is not none else '' }}','{{ ob.notas|e }}')"
+              class="btn btn-ghost btn-sm" style="font-size:0.78rem">
+        {% if ob.estado == 'presentado' %}✏️ Editar{% else %}Actualizar{% endif %}
+      </button>
+    </div>
+  </div>
+  {% endfor %}
+  </div>
+</div>
+{% endfor %}
+
+<!-- Modal -->
+<div id="modalOb" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:1000;align-items:center;justify-content:center">
+  <div style="background:#ffffff;border-radius:12px;padding:1.5rem;width:420px;max-width:95vw;box-shadow:0 12px 40px rgba(0,0,0,0.3)">
+    <h3 style="margin:0 0 0.25rem;color:#1a1a2e" id="modalObTitle">Actualizar obligación</h3>
+    <p id="modalObSub" style="margin:0 0 1rem;font-size:0.85rem;color:var(--gray-500)"></p>
+    <form method="post" action="{{ url_for('calendario_fiscal_obligacion') }}">
+      <input type="hidden" name="year"    id="obYear">
+      <input type="hidden" name="periodo" id="obPeriodo">
+      <input type="hidden" name="modelo"  id="obModelo">
+
+      <div class="form-group">
+        <label class="form-label">Estado</label>
+        <select name="estado" id="obEstado" class="form-control" onchange="toggleObFields()">
+          <option value="pendiente">Pendiente</option>
+          <option value="presentado">Presentado ✅</option>
+          <option value="no_aplica">No aplica a mi actividad</option>
+        </select>
+      </div>
+
+      <div id="obFieldsPresentado">
+        <div class="form-group">
+          <label class="form-label">Fecha de presentación</label>
+          <input type="date" name="fecha_presentacion" id="obFecha" class="form-control">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Importe a ingresar / devolver (€)</label>
+          <input type="number" name="importe" id="obImporte" class="form-control" step="0.01" placeholder="0.00 (negativo = devolución)">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Notas</label>
+        <input type="text" name="notas" id="obNotas" class="form-control" placeholder="Referencia, observaciones...">
+      </div>
+
+      <div style="display:flex;gap:0.75rem;justify-content:flex-end;margin-top:1.25rem">
+        <button type="button" onclick="cerrarModalOb()" class="btn btn-ghost btn-sm">Cancelar</button>
+        <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+function abrirModalOb(year, periodo, modelo, nombre, estado, fecha, importe, notas) {
+  document.getElementById('modalObTitle').textContent = 'Modelo ' + modelo + ' — ' + nombre;
+  document.getElementById('modalObSub').textContent = periodo + ' · Ejercicio ' + year;
+  document.getElementById('obYear').value    = year;
+  document.getElementById('obPeriodo').value = periodo;
+  document.getElementById('obModelo').value  = modelo;
+  document.getElementById('obEstado').value  = estado || 'pendiente';
+  document.getElementById('obFecha').value   = fecha || '';
+  document.getElementById('obImporte').value = importe || '';
+  document.getElementById('obNotas').value   = notas || '';
+  toggleObFields();
+  document.getElementById('modalOb').style.display = 'flex';
+}
+
+function cerrarModalOb() {
+  document.getElementById('modalOb').style.display = 'none';
+}
+
+function toggleObFields() {
+  const estado = document.getElementById('obEstado').value;
+  document.getElementById('obFieldsPresentado').style.display = estado === 'presentado' ? 'block' : 'none';
+}
+
+document.getElementById('modalOb').addEventListener('click', function(e) {
+  if (e.target === this) cerrarModalOb();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarModalOb(); });
+toggleObFields();
+</script>
+{% endblock %}

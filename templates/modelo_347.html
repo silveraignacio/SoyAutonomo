@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% block title %}Modelo 347{% endblock %}
+{% block page_title %}Modelo 347 — Operaciones con terceros{% endblock %}
+
+{% block topbar_actions %}
+  {% for y in years %}
+  <a href="?year={{ y }}" class="btn btn-sm {% if y == year %}btn-secondary{% else %}btn-ghost{% endif %}">{{ y }}</a>
+  {% endfor %}
+{% endblock %}
+
+{% block content %}
+<div class="alert alert-info" style="margin-bottom:1rem;font-size:0.85rem">
+  ℹ️ <strong>Mod. 347 — Declaración anual de operaciones con terceros:</strong>
+  Deben declararse todas las personas o entidades con las que se hayan realizado operaciones
+  que superen <strong>3.005,06 €</strong> en el año (IVA incluido en operaciones sujetas).
+  Plazo de presentación: <strong>febrero</strong> del año siguiente. Modelo informativo, sin pago.
+</div>
+
+{% if hay_obligacion %}
+<div class="alert alert-warning" style="margin-bottom:1rem;font-size:0.85rem">
+  ⚠️ <strong>Tienes obligación de presentar el Mod. 347 para {{ year }}.</strong>
+  Hay {{ clientes_347|length + proveedores_347|length }} tercero(s) que superan el umbral de {{ "%.2f"|format(umbral) }} €.
+</div>
+{% else %}
+<div class="alert" style="margin-bottom:1rem;font-size:0.85rem;background:var(--green-light, #d8f3dc);border-color:var(--green)">
+  ✅ <strong>Sin obligación de presentar Mod. 347 para {{ year }}.</strong>
+  Ningún tercero supera el umbral de {{ "%.2f"|format(umbral) }} €.
+</div>
+{% endif %}
+
+<!-- CLIENTES -->
+{% if clientes_347 %}
+<div class="table-card" style="margin-bottom:1.25rem">
+  <div class="table-card-header">
+    <h3>👤 Clientes — superan umbral ({{ clientes_347|length }})</h3>
+  </div>
+  <div style="overflow-x:auto">
+  <table>
+    <thead>
+      <tr>
+        <th>Cliente</th><th>NIF</th><th>Tipo</th>
+        <th class="text-right">Nº facturas</th>
+        <th class="text-right">Base imponible</th>
+        <th class="text-right">IVA</th>
+        <th class="text-right">Total ops.</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for c in clientes_347 %}
+    <tr>
+      <td><strong>{{ c.nombre }}</strong></td>
+      <td class="mono">{{ c.nif or '—' }}</td>
+      <td>
+        {% if c.tipo == 'ue' %}<span class="badge badge-blue">🇪🇺 UE</span>
+        {% elif c.tipo == 'extraue' %}<span class="badge badge-gray">🌍 Extra-UE</span>
+        {% else %}<span class="badge badge-green">🇪🇸 Nacional</span>{% endif %}
+      </td>
+      <td style="text-align:center">{{ c.num_facturas }}</td>
+      <td class="amount">{{ "%.2f"|format(c.total_ops) }} €</td>
+      <td class="amount">{{ "%.2f"|format(c.total_iva) }} €</td>
+      <td class="amount"><strong>{{ "%.2f"|format(c.total_ops + c.total_iva) }} €</strong></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr style="background:var(--gray-200);font-weight:700">
+        <td colspan="4">Total clientes declarables</td>
+        <td class="amount">{{ "%.2f"|format(clientes_347|sum(attribute='total_ops')) }} €</td>
+        <td class="amount">{{ "%.2f"|format(clientes_347|sum(attribute='total_iva')) }} €</td>
+        <td class="amount">{{ "%.2f"|format(clientes_347|sum(attribute='total_ops') + clientes_347|sum(attribute='total_iva')) }} €</td>
+      </tr>
+    </tfoot>
+  </table>
+  </div>
+</div>
+{% endif %}
+
+<!-- PROVEEDORES -->
+{% if proveedores_347 %}
+<div class="table-card" style="margin-bottom:1.25rem">
+  <div class="table-card-header">
+    <h3>🏭 Proveedores — superan umbral ({{ proveedores_347|length }})</h3>
+  </div>
+  <div style="overflow-x:auto">
+  <table>
+    <thead>
+      <tr>
+        <th>Proveedor</th><th>NIF</th><th>Tipo</th>
+        <th class="text-right">Nº gastos</th>
+        <th class="text-right">Base imponible</th>
+        <th class="text-right">IVA soportado</th>
+        <th class="text-right">Total ops.</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for p in proveedores_347 %}
+    <tr>
+      <td><strong>{{ p.nombre }}</strong></td>
+      <td class="mono">{{ p.nif or '—' }}</td>
+      <td>
+        {% if p.tipo == 'ue' %}<span class="badge badge-blue">🇪🇺 UE</span>
+        {% elif p.tipo == 'extraue' %}<span class="badge badge-gray">🌍 Extra-UE</span>
+        {% else %}<span class="badge badge-green">🇪🇸 Nacional</span>{% endif %}
+      </td>
+      <td style="text-align:center">{{ p.num_gastos }}</td>
+      <td class="amount">{{ "%.2f"|format(p.total_ops) }} €</td>
+      <td class="amount">{{ "%.2f"|format(p.total_iva) }} €</td>
+      <td class="amount"><strong>{{ "%.2f"|format(p.total_ops + p.total_iva) }} €</strong></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr style="background:var(--gray-200);font-weight:700">
+        <td colspan="4">Total proveedores declarables</td>
+        <td class="amount">{{ "%.2f"|format(proveedores_347|sum(attribute='total_ops')) }} €</td>
+        <td class="amount">{{ "%.2f"|format(proveedores_347|sum(attribute='total_iva')) }} €</td>
+        <td class="amount">{{ "%.2f"|format(proveedores_347|sum(attribute='total_ops') + proveedores_347|sum(attribute='total_iva')) }} €</td>
+      </tr>
+    </tfoot>
+  </table>
+  </div>
+</div>
+{% endif %}
+
+<!-- BAJO UMBRAL (colapsable) -->
+{% if clientes_bajo or proveedores_bajo %}
+<details style="margin-top:0.75rem">
+  <summary style="cursor:pointer;font-size:0.85rem;color:var(--gray-500);padding:0.5rem 0">
+    Ver terceros que NO superan el umbral ({{ clientes_bajo|length + proveedores_bajo|length }})
+  </summary>
+  <div style="margin-top:0.75rem">
+  {% if clientes_bajo %}
+  <div class="table-card" style="margin-bottom:1rem">
+    <div class="table-card-header"><h3 style="opacity:0.6">Clientes bajo umbral</h3></div>
+    <table>
+      <thead><tr><th>Cliente</th><th>NIF</th><th class="text-right">Total ops.</th></tr></thead>
+      <tbody>
+      {% for c in clientes_bajo %}
+      <tr style="opacity:0.6">
+        <td>{{ c.nombre }}</td>
+        <td class="mono">{{ c.nif or '—' }}</td>
+        <td class="amount">{{ "%.2f"|format(c.total_ops) }} €</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% if proveedores_bajo %}
+  <div class="table-card">
+    <div class="table-card-header"><h3 style="opacity:0.6">Proveedores bajo umbral</h3></div>
+    <table>
+      <thead><tr><th>Proveedor</th><th>NIF</th><th class="text-right">Total ops.</th></tr></thead>
+      <tbody>
+      {% for p in proveedores_bajo %}
+      <tr style="opacity:0.6">
+        <td>{{ p.nombre }}</td>
+        <td class="mono">{{ p.nif or '—' }}</td>
+        <td class="amount">{{ "%.2f"|format(p.total_ops) }} €</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  </div>
+</details>
+{% endif %}
+
+{% if not clientes_347 and not clientes_bajo and not proveedores_347 and not proveedores_bajo %}
+<div class="table-card">
+  <div class="empty-state" style="padding:3rem">
+    <p style="color:var(--gray-500)">No hay facturas ni gastos registrados para {{ year }}.</p>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}
